@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{hotel} | Book your stay online</title>
+  <meta name="description" content="Book your room online in minutes. Pay securely with card or bank transfer, or pay at the hotel." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container">
+      <a class="logo" href="/" data-hotel="name">Hotel</a>
+      <nav class="nav">
+        <a class="nav-link" href="#rooms">Rooms</a>
+        <a class="nav-link" href="#how">How it works</a>
+        <a class="nav-link" href="#contact">Contact</a>
+        <a class="nav-link" href="/booking">My booking</a>
+        <a class="btn btn-sm" href="#search">Book now</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="container">
+      <div class="eyebrow">Welcome to</div>
+      <h1 data-hotel="name">Hotel</h1>
+      <p data-hotel="tagline"></p>
+      <div class="hero-actions">
+        <a class="btn btn-accent" href="#search">Check availability</a>
+        <a class="btn btn-wa" data-wa>Chat on WhatsApp</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="container">
+    <form class="search-card" id="search" autocomplete="off">
+      <div class="field">
+        <label for="s-in">Check-in</label>
+        <input type="date" id="s-in" required />
+      </div>
+      <div class="field">
+        <label for="s-out">Check-out</label>
+        <input type="date" id="s-out" required />
+      </div>
+      <div class="field">
+        <label for="s-guests">Guests</label>
+        <select id="s-guests">
+          <option>1</option><option selected>2</option><option>3</option><option>4</option>
+          <option>5</option><option>6</option><option>8</option><option>10</option>
+        </select>
+      </div>
+      <button class="btn btn-accent" type="submit">Search rooms</button>
+    </form>
+  </div>
+
+  <section id="rooms">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Stay with us</div>
+          <h2>Rooms &amp; suites</h2>
+        </div>
+        <p class="muted" id="rooms-note">Choose your dates to see live availability and total price.</p>
+      </div>
+      <div id="rooms-alert"></div>
+      <div class="rooms-grid" id="rooms-grid">
+        <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" style="padding-top:20px">
+    <div class="container">
+      <div class="section-head"><div><div class="eyebrow">Simple &amp; secure</div><h2>Book in three steps</h2></div></div>
+      <div class="steps">
+        <div class="step"><h3>Pick your dates</h3><p>See which rooms are free and the exact total for your stay.</p></div>
+        <div class="step"><h3>Enter your details</h3><p>Just your name, email and WhatsApp number. No account needed.</p></div>
+        <div class="step"><h3>Pay securely</h3><p>Card, bank transfer or USSD via Paystack, or reserve and pay when you arrive.</p></div>
+      </div>
+      <div class="features" style="margin-top:28px">
+        <div class="feature"><div class="ico">🔒</div><h3>Secure payments</h3><p>Payments are processed by Paystack. We never see your card details.</p></div>
+        <div class="feature"><div class="ico">📧</div><h3>Instant confirmation</h3><p>Your booking reference and receipt arrive by email right away.</p></div>
+        <div class="feature"><div class="ico">💬</div><h3>WhatsApp support</h3><p>Questions about your stay? Message us and we'll reply quickly.</p></div>
+        <div class="feature"><div class="ico">🕑</div><h3>Easy check-in</h3><p>Check-in from <b data-hotel="checkInTime"></b>, check-out by <b data-hotel="checkOutTime"></b>.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="contact">
+    <div class="container">
+      <div class="section-head"><div><div class="eyebrow">We're here to help</div><h2>Contact us</h2></div></div>
+      <div class="contact-wrap">
+        <div class="contact-cards">
+          <a class="contact-card wa" data-wa>
+            <div class="ci">💬</div>
+            <div><strong>WhatsApp</strong><span data-wa-display></span><br /><span>Fastest way to reach us</span></div>
+          </a>
+          <a class="contact-card" data-mailto>
+            <div class="ci">✉️</div>
+            <div><strong>Email</strong><span data-hotel="email"></span></div>
+          </a>
+          <a class="contact-card" data-tel>
+            <div class="ci">📞</div>
+            <div><strong>Phone</strong><span data-hotel="phone"></span></div>
+          </a>
+          <div class="contact-card">
+            <div class="ci">📍</div>
+            <div><strong>Address</strong><span data-hotel="address"></span></div>
+          </div>
+        </div>
+        <form class="panel" id="contact-form">
+          <h3>Send us a message</h3>
+          <div id="contact-alert"></div>
+          <div class="grid-2">
+            <div class="field"><label for="c-name">Name</label><input id="c-name" name="name" required maxlength="120" /></div>
+            <div class="field"><label for="c-email">Email</label><input id="c-email" name="email" type="email" required /></div>
+          </div>
+          <div class="field"><label for="c-phone">Phone / WhatsApp (optional)</label><input id="c-phone" name="phone" type="tel" /></div>
+          <div class="field"><label for="c-msg">Message</label><textarea id="c-msg" name="message" required minlength="5" maxlength="3000"></textarea></div>
+          <button class="btn" type="submit">Send message</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container">
+      <div>&copy; <span id="year"></span> <span data-hotel="name"></span> · <span data-hotel="address"></span></div>
+      <div><a data-mailto><span data-hotel="email"></span></a> · <a data-wa>WhatsApp</a> · <a href="/booking">Find my booking</a></div>
+    </div>
+  </footer>
+
+  <a class="wa-float" data-wa aria-label="Chat with us on WhatsApp">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3C9 3 3.3 8.6 3.3 15.6c0 2.4.7 4.7 1.9 6.7L3 29l6.9-2.2c1.9 1 4 1.6 6.1 1.6 7 0 12.7-5.7 12.7-12.7S23 3 16 3zm0 23.2c-2 0-3.9-.6-5.5-1.6l-.4-.2-4.1 1.3 1.3-4-.3-.4c-1.1-1.7-1.7-3.7-1.7-5.7C5.3 9.8 10.1 5 16 5s10.7 4.8 10.7 10.6S21.9 26.2 16 26.2zm5.9-7.9c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-1 1.2-.2.2-.4.2-.7.1-.3-.2-1.4-.5-2.6-1.6-1-.9-1.6-1.9-1.8-2.2-.2-.3 0-.5.1-.7l.5-.6c.2-.2.2-.4.3-.6.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.2 1.1-1.2 2.8s1.2 3.2 1.4 3.5c.2.2 2.4 3.6 5.7 5 .8.3 1.4.5 1.9.7.8.3 1.5.2 2.1.1.6-.1 1.9-.8 2.2-1.5.3-.7.3-1.4.2-1.5-.1-.2-.3-.3-.6-.4z"/></svg>
+  </a>
+
+  <!-- Booking modal -->
+  <div class="modal-backdrop hidden" id="book-modal" role="dialog" aria-modal="true" aria-labelledby="bm-title">
+    <div class="modal">
+      <div class="modal-head">
+        <img id="bm-img" alt="" />
+        <div><div class="eyebrow" style="margin:0">Book your stay</div><h3 id="bm-title">Room</h3></div>
+        <button class="modal-close" type="button" id="bm-close" aria-label="Close">&times;</button>
+      </div>
+      <form class="modal-body" id="book-form" autocomplete="on">
+        <div>
+          <div id="bm-alert"></div>
+          <div class="grid-2">
+            <div class="field"><label for="b-in">Check-in</label><input type="date" id="b-in" required /></div>
+            <div class="field"><label for="b-out">Check-out</label><input type="date" id="b-out" required /></div>
+            <div class="field"><label for="b-guests">Guests</label><input type="number" id="b-guests" min="1" max="40" value="2" required /></div>
+            <div class="field"><label for="b-rooms">Rooms</label><input type="number" id="b-rooms" min="1" max="10" value="1" required /></div>
+          </div>
+          <div class="field"><label for="b-name">Full name</label><input id="b-name" name="name" autocomplete="name" required maxlength="120" /></div>
+          <div class="grid-2">
+            <div class="field"><label for="b-email">Email</label><input id="b-email" name="email" type="email" autocomplete="email" required /></div>
+            <div class="field"><label for="b-phone">Phone / WhatsApp</label><input id="b-phone" name="phone" type="tel" autocomplete="tel" placeholder="+234..." required /></div>
+          </div>
+          <div class="field"><label for="b-req">Special requests (optional)</label><textarea id="b-req" maxlength="1000" placeholder="Late arrival, airport pickup, extra bed..."></textarea></div>
+          <label>Payment</label>
+          <div class="pay-options" id="pay-options">
+            <label class="pay-option">
+              <input type="radio" name="pay" value="paystack" checked />
+              <div><strong>Pay now (secure)</strong><span>Card, bank transfer or USSD via Paystack. Instant confirmation.</span></div>
+            </label>
+            <label class="pay-option" id="pay-hotel-opt">
+              <input type="radio" name="pay" value="pay_at_hotel" />
+              <div><strong>Reserve now, pay at the hotel</strong><span>Your room is held; pay on arrival.</span></div>
+            </label>
+          </div>
+        </div>
+        <aside class="summary">
+          <div class="summary-row"><span>Room</span><b id="sum-room">-</b></div>
+          <div class="summary-row"><span>Dates</span><span id="sum-dates">-</span></div>
+          <div class="summary-row"><span>Price / night</span><span id="sum-rate">-</span></div>
+          <div class="summary-row"><span>Nights × rooms</span><span id="sum-qty">-</span></div>
+          <div class="summary-row summary-total"><span>Total</span><span id="sum-total">-</span></div>
+          <p class="muted" id="sum-avail" style="font-size:13px;margin:.6em 0 1em"></p>
+          <button class="btn btn-accent btn-block" type="submit" id="bm-submit">Continue to payment</button>
+          <p class="muted" style="font-size:12.5px;margin-top:.8em">Need help? <a data-wa>WhatsApp us</a> or <a data-mailto>email</a>.</p>
+        </aside>
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
