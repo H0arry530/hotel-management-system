@@ -10,12 +10,20 @@ function parseTrustProxy(v) {
   return v; // e.g. "loopback" or a list of proxy IPs
 }
 
+// Demo mode: sample data in an in-memory database, simulated payments, no real email.
+// On by default on Vercel, whose serverless functions cannot keep a database file.
+const onVercel = Boolean(env.VERCEL);
+const demo = bool(env.DEMO_MODE, onVercel);
+const DEMO_ADMIN = { email: 'demo@example.com', password: 'demo1234' };
+
 const config = {
+  demo,
   port: Number(env.PORT) || 3000,
   // Express "trust proxy": only set when running behind a reverse proxy, otherwise
   // clients could fake their IP with X-Forwarded-For and dodge rate limits.
-  trustProxy: parseTrustProxy(env.TRUST_PROXY),
-  dbPath: env.DB_PATH || '',
+  // Vercel's edge overwrites X-Forwarded-For with the real client IP, so trusting it there is safe.
+  trustProxy: env.TRUST_PROXY === undefined && onVercel ? 1 : parseTrustProxy(env.TRUST_PROXY),
+  dbPath: env.DB_PATH || (demo ? ':memory:' : ''),
   baseUrl: (env.BASE_URL || `http://localhost:${env.PORT || 3000}`).replace(/\/$/, ''),
   isProduction: env.NODE_ENV === 'production',
 
@@ -44,8 +52,8 @@ const config = {
   },
 
   admin: {
-    email: env.ADMIN_EMAIL || 'admin@example.com',
-    password: env.ADMIN_PASSWORD || 'change-me-now',
+    email: env.ADMIN_EMAIL || (demo ? DEMO_ADMIN.email : 'admin@example.com'),
+    password: env.ADMIN_PASSWORD || (demo ? DEMO_ADMIN.password : 'change-me-now'),
     sessionSecret: env.SESSION_SECRET || 'dev-only-insecure-secret',
   },
 
@@ -55,7 +63,7 @@ const config = {
   },
 
   smtp: {
-    host: env.SMTP_HOST || '',
+    host: demo ? '' : env.SMTP_HOST || '', // demo never sends real email
     port: Number(env.SMTP_PORT) || 587,
     secure: bool(env.SMTP_SECURE, false),
     user: env.SMTP_USER || '',
@@ -72,9 +80,13 @@ try {
 }
 
 // Payment simulator: must be switched on explicitly, needs no Paystack key, never in production.
-config.paymentSimulator = bool(env.PAYMENT_SIMULATOR, false) && !config.paystack.secretKey && !config.isProduction;
+config.paymentSimulator = demo
+  || (bool(env.PAYMENT_SIMULATOR, false) && !config.paystack.secretKey && !config.isProduction);
 
-if (config.isProduction) {
+// Shown on the demo login page, but only while the public demo password is in use.
+config.demoLogin = demo && config.admin.password === DEMO_ADMIN.password ? { ...DEMO_ADMIN } : null;
+
+if (config.isProduction && !demo) {
   const problems = [];
   if (!config.paystack.secretKey) problems.push('PAYSTACK_SECRET_KEY is not set');
   if (bool(env.PAYMENT_SIMULATOR, false)) problems.push('PAYMENT_SIMULATOR must be off');

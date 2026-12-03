@@ -6,6 +6,7 @@ const seed = require('./seed');
 const { createLimiter } = require('./ratelimit');
 
 seed({ quiet: true });
+if (config.demo) require('./demo')();
 
 const app = express();
 app.disable('x-powered-by');
@@ -31,6 +32,19 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
+// Release unpaid holds. A timer (below) does this on a normal server; serverless hosts
+// such as Vercel pause between requests, so also do it on requests, at most once a minute.
+let lastSweep = 0;
+function sweepHolds() {
+  lastSweep = Date.now();
+  const n = expireStaleHolds();
+  if (n) console.log(`Released ${n} unpaid booking hold(s).`);
+}
+app.use('/api', (req, res, next) => {
+  if (Date.now() - lastSweep > 60 * 1000) sweepHolds();
+  next();
+});
+
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api', require('./routes/public'));
 
@@ -45,17 +59,14 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   res.status(status).json({ error: status >= 500 && !err.expose && status !== 502 ? 'Something went wrong. Please try again.' : err.message });
 });
 
-// Release unpaid holds every minute
-setInterval(() => {
-  const n = expireStaleHolds();
-  if (n) console.log(`Released ${n} unpaid booking hold(s).`);
-}, 60 * 1000).unref();
+setInterval(sweepHolds, 60 * 1000).unref();
 
 if (require.main === module) {
   app.listen(config.port, () => {
     console.log(`${config.hotel.name} is running at ${config.baseUrl}`);
     console.log(`Admin dashboard: ${config.baseUrl}/admin  (login: ${config.admin.email})`);
-    if (config.paymentSimulator) console.log('Using the payment SIMULATOR (development only): no real payments are taken.');
+    if (config.demo) console.log('DEMO MODE: sample data in memory (resets on restart), simulated payments, no email.');
+    else if (config.paymentSimulator) console.log('Using the payment SIMULATOR (development only): no real payments are taken.');
     else if (!config.paystack.secretKey) console.log('PAYSTACK_SECRET_KEY is not set: online payment will fail. Set it, or PAYMENT_SIMULATOR=true for testing.');
   });
 }

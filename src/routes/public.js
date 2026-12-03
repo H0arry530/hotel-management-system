@@ -21,6 +21,8 @@ router.get('/config', (req, res) => {
     allowPayAtHotel: config.allowPayAtHotel,
     holdMinutes: config.holdMinutes,
     paymentSimulator: config.paymentSimulator,
+    demo: config.demo,
+    demoLogin: config.demoLogin,
   });
 });
 

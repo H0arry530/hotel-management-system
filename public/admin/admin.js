@@ -1,7 +1,13 @@
 (async () => {
   const { esc, money, fmtDate, today, addDays, STATUS_LABELS } = HB;
   const $ = (id) => document.getElementById(id);
-  await HB.hydrate().catch(() => {});
+  const cfg = await HB.hydrate().catch(() => ({}));
+  if (cfg.demoLogin) {
+    $('demo-login').innerHTML = `<b>Demo login</b><br>Email: ${esc(cfg.demoLogin.email)}<br>Password: ${esc(cfg.demoLogin.password)}`;
+    $('demo-login').classList.remove('hidden');
+    $('lg-email').value = cfg.demoLogin.email;
+    $('lg-pass').value = cfg.demoLogin.password;
+  }
 
   const api = (path, opts) => HB.api('/admin' + path, opts).catch((err) => {
     if (err.status === 401) showLogin();

@@ -62,6 +62,13 @@ window.HB = (() => {
     });
     document.querySelectorAll('[data-wa-display]').forEach((el) => { el.textContent = '+' + h.whatsapp; });
     if (document.title.includes('{hotel}')) document.title = document.title.replace('{hotel}', h.name);
+    if (c.demo && !document.getElementById('demo-banner')) {
+      const bar = document.createElement('div');
+      bar.id = 'demo-banner';
+      bar.className = 'demo-banner';
+      bar.textContent = 'Demo site: bookings and payments are simulated, no emails are sent, and data resets from time to time.';
+      document.body.prepend(bar);
+    }
     const yr = document.getElementById('year');
     if (yr) yr.textContent = new Date().getFullYear();
     return c;

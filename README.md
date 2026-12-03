@@ -64,15 +64,19 @@ Fill in the `SMTP_*` settings to send confirmation emails to guests and booking 
 
 ## Going live
 
-### Deploy on Render
+### Demo on Vercel
 
-The repository includes a `render.yaml` blueprint that sets up the web service and a 1 GB persistent disk for the database.
+Vercel can host a **demo** of this app, but not the real thing: its serverless functions cannot keep a database file, so bookings would be lost.
 
-1. In Render, choose **New > Blueprint** and pick this GitHub repository.
-2. Fill in the settings Render asks for: `BASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `PAYSTACK_SECRET_KEY` and your hotel details. `SESSION_SECRET` is generated for you.
-3. After the first deploy, set `BASE_URL` to the site's real address, then set the Paystack webhook URL to `<BASE_URL>/api/payments/webhook`.
+On Vercel the app runs in **demo mode** automatically (`DEMO_MODE`, on by default when the `VERCEL` variable is set):
 
-Persistent disks need a paid Render plan (Starter). Do not host this app on Vercel or other serverless platforms: they wipe the disk, so bookings would be lost.
+- Sample rooms, bookings and messages are loaded into an in-memory database. Data resets whenever Vercel starts a fresh instance, and separate instances do not share data.
+- Payments are always simulated, even if a Paystack key is set, and no emails are sent.
+- The admin login is `demo@example.com` / `demo1234` and is shown on the login page. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in Vercel to use your own (it is then no longer shown).
+
+To deploy: import the GitHub repository at https://vercel.com/new, or run `npx vercel` in this folder. No settings are required. You can run demo mode locally with `DEMO_MODE=true npm start`.
+
+For a real hotel, use a host that keeps files between restarts (a VPS, or Render or Railway with a persistent disk).
 
 ### Checklist
 
