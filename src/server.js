@@ -3,12 +3,13 @@ const express = require('express');
 const config = require('./config');
 const { expireStaleHolds } = require('./db');
 const seed = require('./seed');
+const { createLimiter } = require('./ratelimit');
 
 seed({ quiet: true });
 
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', 1);
+app.set('trust proxy', config.trustProxy);
 
 // Keep the raw body for Paystack webhook signature checks
 app.use(express.json({ limit: '100kb', verify: (req, res, buf) => { req.rawBody = buf; } }));
@@ -21,15 +22,12 @@ app.use((req, res, next) => {
 });
 
 // Basic rate limit for public form posts: 30 per 10 min per IP
-const hits = new Map();
+const postLimiter = createLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
 app.use('/api', (req, res, next) => {
   if (req.method !== 'POST' || req.path.startsWith('/payments/webhook') || req.path.startsWith('/admin')) return next();
-  const now = Date.now();
-  const rec = hits.get(req.ip) || { n: 0, t: now };
-  if (now - rec.t > 10 * 60 * 1000) { rec.n = 0; rec.t = now; }
-  rec.n += 1;
-  hits.set(req.ip, rec);
-  if (rec.n > 30) return res.status(429).json({ error: 'Too many requests. Please wait a few minutes or contact us on WhatsApp.' });
+  if (postLimiter.hit(req.ip)) {
+    return res.status(429).json({ error: 'Too many requests. Please wait a few minutes or contact us on WhatsApp.' });
+  }
   next();
 });
 
@@ -53,8 +51,13 @@ setInterval(() => {
   if (n) console.log(`Released ${n} unpaid booking hold(s).`);
 }, 60 * 1000).unref();
 
-app.listen(config.port, () => {
-  console.log(`${config.hotel.name} is running at ${config.baseUrl}`);
-  console.log(`Admin dashboard: ${config.baseUrl}/admin  (login: ${config.admin.email})`);
-  if (config.paymentSimulator) console.log('Paystack key not set: using the payment SIMULATOR (development only).');
-});
+if (require.main === module) {
+  app.listen(config.port, () => {
+    console.log(`${config.hotel.name} is running at ${config.baseUrl}`);
+    console.log(`Admin dashboard: ${config.baseUrl}/admin  (login: ${config.admin.email})`);
+    if (config.paymentSimulator) console.log('Using the payment SIMULATOR (development only): no real payments are taken.');
+    else if (!config.paystack.secretKey) console.log('PAYSTACK_SECRET_KEY is not set: online payment will fail. Set it, or PAYMENT_SIMULATOR=true for testing.');
+  });
+}
+
+module.exports = app;

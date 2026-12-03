@@ -19,6 +19,9 @@
       icon = '⏳'; title = 'Complete your payment';
       const mins = b.holdExpiresAt ? Math.max(0, Math.round((new Date(b.holdExpiresAt) - Date.now()) / 60000)) : null;
       sub = `Your room is held${mins !== null ? ` for about ${mins} more minute${mins === 1 ? '' : 's'}` : ''}. Pay now to confirm it.`;
+    } else if ((b.status === 'cancelled' || b.status === 'expired') && paid) {
+      icon = '⚠️'; title = 'Payment received, but the room is no longer available';
+      sub = 'Your payment arrived after the room hold ended. We will contact you to offer another room or a full refund.';
     } else if (b.status === 'cancelled' || b.status === 'expired') {
       icon = '⚠️'; title = b.status === 'expired' ? 'This booking expired before payment' : 'This booking was cancelled'; sub = 'Contact us if you think this is a mistake, or make a new booking.';
     } else if (b.status === 'checked_out') {

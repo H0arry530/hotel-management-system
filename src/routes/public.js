@@ -1,12 +1,16 @@
 const express = require('express');
 const crypto = require('crypto');
 const config = require('../config');
-const { db, roomsAvailable, parseRoomType, nightsBetween } = require('../db');
+const { db, roomsAvailable, parseRoomType, nightsBetween, sqlNow } = require('../db');
+const { createLimiter } = require('../ratelimit');
 const paystack = require('../paystack');
 const mailer = require('../mailer');
 const B = require('../bookings');
 
 const router = express.Router();
+
+// New online bookings per IP (on top of the general form limit in server.js)
+const bookingLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: config.limits.bookingsPerIpPerHour });
 
 const sameEmail = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
@@ -73,6 +77,9 @@ async function startPaystack(booking) {
 // Create a booking
 router.post('/bookings', async (req, res, next) => {
   try {
+    if (bookingLimiter.hit(req.ip)) {
+      return res.status(429).json({ error: 'You have made several bookings in a short time. Please contact us on WhatsApp to book more.' });
+    }
     const booking = B.createBooking(req.body || {}, { source: 'online' });
     let paymentUrl = null;
     if (booking.payment_method === 'paystack') {
@@ -105,7 +112,7 @@ router.post('/bookings/:ref/pay', async (req, res, next) => {
     if (['cancelled', 'expired', 'checked_out'].includes(b.status)) {
       return res.status(400).json({ error: 'This booking is no longer active. Please make a new booking.' });
     }
-    if (b.status === 'pending_payment' && b.hold_expires_at && b.hold_expires_at <= new Date().toISOString().replace('T', ' ').slice(0, 19)) {
+    if (b.status === 'pending_payment' && b.hold_expires_at && b.hold_expires_at <= sqlNow()) {
       // Re-check availability before extending the hold
       const free = roomsAvailable(b.room_type_id, b.check_in, b.check_out, b.id);
       if (free < b.rooms) {
@@ -139,19 +146,31 @@ router.get('/payments/verify', async (req, res, next) => {
 });
 
 // Paystack webhook (set this URL in your Paystack dashboard: <BASE_URL>/api/payments/webhook)
+// Replies 200 only once the payment is recorded; on a temporary failure it replies 500
+// so Paystack retries later. applyPayment is idempotent, so retries are safe.
 router.post('/payments/webhook', async (req, res) => {
   if (!paystack.isValidWebhook(req.rawBody, req.headers['x-paystack-signature'])) return res.sendStatus(401);
-  res.sendStatus(200); // acknowledge quickly
+  const event = req.body;
+  if (event?.event !== 'charge.success') return res.sendStatus(200);
   try {
-    const event = req.body;
-    if (event?.event !== 'charge.success') return;
     const b = B.getBookingByPaystackRef(event.data?.reference);
-    if (!b || b.payment_status === 'paid') return;
+    if (!b) {
+      console.error(`Webhook: no booking for Paystack reference ${event.data?.reference}`);
+      return res.sendStatus(200);
+    }
+    if (b.payment_status === 'paid') return res.sendStatus(200);
     // Re-verify with Paystack rather than trusting the payload alone
     const payment = await paystack.verify(event.data.reference);
     if (payment.status === 'success') B.applyPayment(b, payment);
+    res.sendStatus(200);
   } catch (err) {
-    console.error('Webhook processing error:', err.message);
+    if (err instanceof B.BookingError) {
+      // Permanent problem (e.g. amount or currency mismatch): retrying will not help.
+      console.error(`Webhook: payment ${event.data?.reference} rejected: ${err.message}`);
+      return res.sendStatus(200);
+    }
+    console.error('Webhook processing error (Paystack will retry):', err.message);
+    res.sendStatus(500);
   }
 });
 

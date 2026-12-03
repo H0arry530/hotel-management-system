@@ -1,5 +1,7 @@
 const express = require('express');
-const { db, todayLocal, roomsAvailable, parseRoomType, isValidDate, addDays } = require('../db');
+const {
+  db, todayLocal, roomsAvailable, maxRoomsBooked, holdsInventory, parseRoomType, isValidDate, addDays,
+} = require('../db');
 const auth = require('../auth');
 const B = require('../bookings');
 
@@ -27,12 +29,8 @@ router.get('/stats', (req, res) => {
   const one = (sql, ...p) => db.prepare(sql).get(...p);
 
   const totalRooms = one('SELECT COALESCE(SUM(total_rooms),0) AS n FROM room_types WHERE active = 1').n;
-  const occupied = one(
-    `SELECT COALESCE(SUM(rooms),0) AS n FROM bookings
-     WHERE status IN ('confirmed','checked_in') AND check_in <= ? AND check_out > ?`, today, today
-  ).n;
 
-  // Occupancy for the next 14 nights
+  // Occupancy for the next 14 nights (rooms taken includes unpaid online holds)
   const types = db.prepare('SELECT id FROM room_types WHERE active = 1').all();
   const forecast = [];
   for (let i = 0; i < 14; i++) {
@@ -41,6 +39,7 @@ router.get('/stats', (req, res) => {
     const free = types.reduce((s, t) => s + roomsAvailable(t.id, night, next), 0);
     forecast.push({ date: night, occupied: totalRooms - free, total: totalRooms });
   }
+  const occupied = forecast[0].occupied; // same rule as the forecast and the booking form
 
   res.json({
     today,
@@ -107,8 +106,15 @@ router.patch('/bookings/:id', (req, res) => {
   if (paymentStatus !== undefined && !PAY_STATUSES.includes(paymentStatus)) return res.status(400).json({ error: 'Invalid payment status.' });
   if (paymentMethod !== undefined && !PAY_METHODS.includes(paymentMethod)) return res.status(400).json({ error: 'Invalid payment method.' });
 
-  // Re-activating a cancelled/expired booking must not overbook
-  if (status && ['confirmed', 'checked_in'].includes(status) && ['cancelled', 'expired'].includes(b.status)) {
+  // "Awaiting payment" only comes from the online checkout, which sets a hold expiry.
+  // Set by hand it would have no expiry and never release or count its rooms.
+  if (status === 'pending_payment' && b.status !== 'pending_payment') {
+    return res.status(400).json({ error: 'A booking cannot be set back to "Awaiting payment". Leave it confirmed and unpaid instead.' });
+  }
+
+  // Making a booking active again (restoring a cancelled/expired one, confirming one whose
+  // hold ran out, undoing a check-out) must not overbook.
+  if (status && ['confirmed', 'checked_in'].includes(status) && !holdsInventory(b)) {
     if (roomsAvailable(b.room_type_id, b.check_in, b.check_out, b.id) < b.rooms) {
       return res.status(409).json({ error: 'Not enough rooms free for these dates to restore this booking.' });
     }
@@ -177,6 +183,15 @@ router.put('/room-types/:id', (req, res, next) => {
     const id = Number(req.params.id);
     if (!db.prepare('SELECT 1 FROM room_types WHERE id = ?').get(id)) return res.status(404).json({ error: 'Not found.' });
     const f = roomTypeFields(req.body || {});
+    // Don't allow fewer rooms than are already booked on some future night.
+    const busiest = maxRoomsBooked(id, todayLocal());
+    if (f.total < busiest.rooms) {
+      throw new B.BookingError(
+        `${busiest.rooms} rooms of this type are already booked on ${busiest.night}. `
+        + 'Move or cancel those bookings before lowering the number of rooms.',
+        409
+      );
+    }
     db.prepare(
       `UPDATE room_types SET name=@name, description=@description, price_per_night=@price, capacity=@capacity,
          total_rooms=@total, image_url=@image, amenities=@amenities, active=@active WHERE id=@id`

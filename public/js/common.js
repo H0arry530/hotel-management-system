@@ -73,7 +73,7 @@ window.HB = (() => {
     checked_in: ['Checked in', 'badge-ok'],
     checked_out: ['Checked out', 'badge-neutral'],
     cancelled: ['Cancelled', 'badge-bad'],
-    expired: ['Expired (unpaid)', 'badge-bad'],
+    expired: ['Expired', 'badge-bad'],
   };
 
   return { api, config, esc, money, waLink, fmtDate, isoDate, addDays, today, hydrate, STATUS_LABELS };

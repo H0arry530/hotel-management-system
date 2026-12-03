@@ -1,6 +1,7 @@
 // Minimal admin auth: HMAC-signed, HttpOnly session cookie.
 const crypto = require('crypto');
 const config = require('./config');
+const { createLimiter } = require('./ratelimit');
 
 const COOKIE = 'hb_admin';
 const TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
@@ -48,16 +49,9 @@ function isLoggedIn(req) {
   return Number.isFinite(expires) && expires > Date.now();
 }
 
-// Simple in-memory login throttle: 10 attempts / 15 min per IP.
-const attempts = new Map();
-function tooManyAttempts(ip) {
-  const now = Date.now();
-  const rec = attempts.get(ip) || { count: 0, since: now };
-  if (now - rec.since > 15 * 60 * 1000) { rec.count = 0; rec.since = now; }
-  rec.count += 1;
-  attempts.set(ip, rec);
-  return rec.count > 10;
-}
+// Login throttle: 10 attempts / 15 min per IP.
+const loginLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
+const tooManyAttempts = (ip) => loginLimiter.hit(ip);
 
 function checkCredentials(email, password) {
   const okEmail = safeEqual(String(email || '').toLowerCase().trim(), config.admin.email.toLowerCase());

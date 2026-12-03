@@ -2,11 +2,16 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const Database = require('better-sqlite3');
+const config = require('./config');
 
-const dataDir = path.join(__dirname, '..', 'data');
-fs.mkdirSync(dataDir, { recursive: true });
+let dbFile = config.dbPath;
+if (!dbFile) {
+  const dataDir = path.join(__dirname, '..', 'data');
+  fs.mkdirSync(dataDir, { recursive: true });
+  dbFile = path.join(dataDir, 'hotel.db');
+}
 
-const db = new Database(path.join(dataDir, 'hotel.db'));
+const db = new Database(dbFile);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
@@ -73,10 +78,12 @@ function isValidDate(s) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
-function todayLocal() {
-  const d = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+// "Today" in the hotel's time zone (en-CA formats dates as YYYY-MM-DD).
+const hotelDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: config.hotel.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+});
+function todayLocal(now = new Date()) {
+  return hotelDate.format(now);
 }
 
 function nightsBetween(checkIn, checkOut) {
@@ -105,26 +112,41 @@ function sqlNow() {
 const ACTIVE_SQL = `(status IN ('confirmed','checked_in')
   OR (status = 'pending_payment' AND hold_expires_at > ?))`;
 
+/** True when a booking row currently takes up rooms (same rule as ACTIVE_SQL). */
+function holdsInventory(b) {
+  if (['confirmed', 'checked_in'].includes(b.status)) return true;
+  return b.status === 'pending_payment' && !!b.hold_expires_at && b.hold_expires_at > sqlNow();
+}
+
 /**
- * Rooms of a type still free for every night in [checkIn, checkOut).
+ * Busiest night for a room type in [from, to): the most rooms taken by active bookings.
+ * `to` may be omitted to mean "until the last booked night".
  * Counts per night so non-overlapping bookings don't double count.
  */
-function roomsAvailable(roomTypeId, checkIn, checkOut, excludeBookingId = 0) {
-  const type = db.prepare('SELECT total_rooms FROM room_types WHERE id = ?').get(roomTypeId);
-  if (!type) return 0;
+function maxRoomsBooked(roomTypeId, from, to = null, excludeBookingId = 0) {
   const rows = db
     .prepare(
       `SELECT check_in, check_out, rooms FROM bookings
-       WHERE room_type_id = ? AND id != ? AND check_in < ? AND check_out > ? AND ${ACTIVE_SQL}`
+       WHERE room_type_id = ? AND id != ? AND (? IS NULL OR check_in < ?) AND check_out > ? AND ${ACTIVE_SQL}`
     )
-    .all(roomTypeId, excludeBookingId, checkOut, checkIn, sqlNow());
-  let maxUsed = 0;
-  for (let night = checkIn; night < checkOut; night = addDays(night, 1)) {
+    .all(roomTypeId, excludeBookingId, to, to, from, sqlNow());
+  if (!rows.length) return { rooms: 0, night: null };
+  const end = to || rows.reduce((m, r) => (r.check_out > m ? r.check_out : m), from);
+  let best = { rooms: 0, night: null };
+  for (let night = from; night < end; night = addDays(night, 1)) {
     let used = 0;
     for (const r of rows) if (r.check_in <= night && r.check_out > night) used += r.rooms;
-    if (used > maxUsed) maxUsed = used;
+    if (used > best.rooms) best = { rooms: used, night };
   }
-  return Math.max(0, type.total_rooms - maxUsed);
+  return best;
+}
+
+/** Rooms of a type still free for every night in [checkIn, checkOut). */
+function roomsAvailable(roomTypeId, checkIn, checkOut, excludeBookingId = 0) {
+  const type = db.prepare('SELECT total_rooms FROM room_types WHERE id = ?').get(roomTypeId);
+  if (!type) return 0;
+  const used = maxRoomsBooked(roomTypeId, checkIn, checkOut, excludeBookingId).rooms;
+  return Math.max(0, type.total_rooms - used);
 }
 
 function expireStaleHolds() {
@@ -152,6 +174,8 @@ module.exports = {
   newReference,
   sqlNow,
   roomsAvailable,
+  maxRoomsBooked,
+  holdsInventory,
   expireStaleHolds,
   parseRoomType,
 };

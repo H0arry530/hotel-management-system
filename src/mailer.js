@@ -58,6 +58,22 @@ async function sendBookingConfirmation(b) {
   });
 }
 
+// Payment arrived after the hold ran out and the room was re-let: tell both sides.
+async function sendPaymentNeedsAttention(b) {
+  const h = config.hotel;
+  const text = `Dear ${b.guest_name},\n\nWe received your payment of ${money(b.total_amount)} for booking ${b.reference}, `
+    + `but it arrived after the room hold had ended and the room is no longer available for your dates.\n\n`
+    + `We will contact you shortly to offer another room or a full refund. You can also reach us at ${h.email} `
+    + `or on WhatsApp: https://wa.me/${h.whatsapp}\n\nWe're sorry for the trouble.\n\n${h.name}`;
+  await send({ to: b.guest_email, subject: `Payment received - action needed - ${b.reference} - ${h.name}`, text });
+  await send({
+    to: h.email,
+    subject: `ACTION NEEDED: ${b.reference} paid but room no longer available`,
+    text: `${b.guest_name} <${b.guest_email}>, ${b.guest_phone} paid ${money(b.total_amount)} after the payment hold ended, `
+      + `and the room had been booked by someone else. Refund the guest or offer another room.\n\n${bookingSummary(b)}`,
+  });
+}
+
 async function sendContactNotification(m) {
   await send({
     to: config.hotel.email,
@@ -66,4 +82,4 @@ async function sendContactNotification(m) {
   });
 }
 
-module.exports = { sendBookingConfirmation, sendContactNotification };
+module.exports = { sendBookingConfirmation, sendPaymentNeedsAttention, sendContactNotification };

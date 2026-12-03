@@ -1,7 +1,7 @@
 // Core booking logic shared by public and admin routes.
 const config = require('./config');
 const {
-  db, isValidDate, todayLocal, nightsBetween, newReference, roomsAvailable, parseRoomType,
+  db, isValidDate, todayLocal, nightsBetween, newReference, roomsAvailable, parseRoomType, holdsInventory,
 } = require('./db');
 const mailer = require('./mailer');
 
@@ -13,6 +13,35 @@ class BookingError extends Error {
 }
 
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
+
+// Compare phone numbers by their last 10 digits, so 0803... and +234803... match.
+const phoneKey = (p) => String(p || '').replace(/\D/g, '').slice(-10);
+
+/**
+ * Pay-at-hotel bookings hold rooms with no money down, so limit how many one guest
+ * (by email or phone) can have open at once, and how many rooms each can take.
+ */
+function checkPayAtHotelLimits({ email, phone, rooms }) {
+  const { payAtHotelMaxRooms, payAtHotelMaxActive } = config.limits;
+  if (rooms > payAtHotelMaxRooms) {
+    throw new BookingError(
+      `To reserve more than ${payAtHotelMaxRooms} rooms without paying online, please pay now or contact us on WhatsApp.`
+    );
+  }
+  const open = db.prepare(
+    `SELECT guest_email, guest_phone FROM bookings
+     WHERE source = 'online' AND payment_method = 'pay_at_hotel' AND payment_status = 'unpaid'
+       AND status = 'confirmed' AND check_out > ?`
+  ).all(todayLocal());
+  const key = phoneKey(phone);
+  const mine = open.filter((b) => b.guest_email === email || (key && phoneKey(b.guest_phone) === key)).length;
+  if (mine >= payAtHotelMaxActive) {
+    throw new BookingError(
+      `You already have ${mine} unpaid reservations with us. Please pay online for this one, or contact us on WhatsApp.`,
+      409
+    );
+  }
+}
 
 function validateStay({ checkIn, checkOut }, { allowPast = false } = {}) {
   if (!isValidDate(checkIn) || !isValidDate(checkOut)) throw new BookingError('Please choose valid check-in and check-out dates.');
@@ -49,6 +78,7 @@ function createBooking(input, { source = 'online' } = {}) {
   if (!allowed.includes(method)) throw new BookingError('Please choose a payment option.');
 
   const tx = db.transaction(() => {
+    if (online && method === 'pay_at_hotel') checkPayAtHotelLimits({ email, phone, rooms });
     const type = parseRoomType(db.prepare('SELECT * FROM room_types WHERE id = ?').get(roomTypeId));
     if (!type || (!type.active && online)) throw new BookingError('That room type is not available.', 404);
     if (guests > type.capacity * rooms) {
@@ -104,9 +134,18 @@ function getBookingByRef(reference) {
   return row ? getBookingById(row.id) : null;
 }
 
+// Every Paystack reference we create is "<booking reference>-<6 hex chars>".
+const PS_REF_RE = /^(HB-[A-Z0-9]{8})-[0-9a-f]{6}$/;
+
 function getBookingByPaystackRef(psRef) {
-  const row = db.prepare('SELECT id FROM bookings WHERE paystack_reference = ?').get(String(psRef || ''));
-  return row ? getBookingById(row.id) : null;
+  const ref = String(psRef || '');
+  const row = db.prepare('SELECT id FROM bookings WHERE paystack_reference = ?').get(ref);
+  if (row) return getBookingById(row.id);
+  // An older checkout for the same booking: the guest retried payment (which stored a
+  // new reference) but then paid in the first checkout. The callers still verify this
+  // exact reference with Paystack, so this only finds the booking; it proves nothing.
+  const m = PS_REF_RE.exec(ref);
+  return m ? getBookingByRef(m[1]) : null;
 }
 
 /** Fields safe to show to the guest. */
@@ -136,6 +175,11 @@ function publicView(b) {
 
 /**
  * Apply a verified successful payment to a booking. Idempotent.
+ *
+ * If the booking no longer holds its rooms (the hold ran out, or it was cancelled) the
+ * rooms are re-checked first. When they have been taken in the meantime, the payment is
+ * recorded but the booking is NOT confirmed, and the hotel is alerted to refund or rebook.
+ *
  * Returns the updated booking.
  */
 function applyPayment(booking, payment) {
@@ -143,18 +187,39 @@ function applyPayment(booking, payment) {
   if (payment.currency && payment.currency !== config.hotel.currency) throw new BookingError('Payment currency mismatch.', 400);
   if (Number(payment.amount) < booking.total_amount) throw new BookingError('Amount paid is less than the booking total.', 400);
 
-  const note = booking.status === 'expired' || booking.status === 'cancelled'
-    ? `Payment received after booking was ${booking.status}; please check room availability. `
-    : '';
-  const changed = db.prepare(
-    `UPDATE bookings SET payment_status = 'paid', paid_at = ?,
-       status = CASE WHEN status IN ('pending_payment','expired','cancelled') THEN 'confirmed' ELSE status END,
-       hold_expires_at = NULL, admin_notes = admin_notes || ?, updated_at = datetime('now')
-     WHERE id = ? AND payment_status != 'paid'`
-  ).run(payment.paid_at || new Date().toISOString(), note, booking.id).changes;
+  const outcome = db.transaction(() => {
+    const b = getBookingById(booking.id); // fresh copy inside the transaction
+    if (b.payment_status === 'paid') return null;
+
+    let status = b.status === 'pending_payment' ? 'confirmed' : b.status;
+    let note = '';
+    let kind = 'confirmed';
+    const late = ['pending_payment', 'expired', 'cancelled'].includes(b.status) && !holdsInventory(b);
+    if (late) {
+      const was = b.status === 'pending_payment' ? 'past its payment hold' : b.status;
+      if (roomsAvailable(b.room_type_id, b.check_in, b.check_out, b.id) >= b.rooms) {
+        status = 'confirmed';
+        note = `Payment arrived after the booking was ${was}; rooms were still free, so it was confirmed.`;
+      } else {
+        status = 'expired';
+        kind = 'needs_attention';
+        note = `PAID BUT NOT CONFIRMED: payment arrived after the booking was ${was} and the rooms had been taken. Refund the guest or offer another room.`;
+      }
+    } else if (!['confirmed', 'checked_in'].includes(status)) {
+      kind = 'paid_only'; // e.g. checked_out: just record the payment
+    }
+
+    db.prepare(
+      `UPDATE bookings SET payment_status = 'paid', paid_at = ?, status = ?, hold_expires_at = NULL,
+         admin_notes = TRIM(admin_notes || ' ' || ?), updated_at = datetime('now')
+       WHERE id = ?`
+    ).run(payment.paid_at || new Date().toISOString(), status, note, b.id);
+    return kind;
+  })();
 
   const updated = getBookingById(booking.id);
-  if (changed) mailer.sendBookingConfirmation(updated);
+  if (outcome === 'confirmed') mailer.sendBookingConfirmation(updated);
+  if (outcome === 'needs_attention') mailer.sendPaymentNeedsAttention(updated);
   return updated;
 }
 
