@@ -64,6 +64,18 @@ Fill in the `SMTP_*` settings to send confirmation emails to guests and booking 
 
 ## Going live
 
+### Deploy on Render
+
+The repository includes a `render.yaml` blueprint that sets up the web service and a 1 GB persistent disk for the database.
+
+1. In Render, choose **New > Blueprint** and pick this GitHub repository.
+2. Fill in the settings Render asks for: `BASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `PAYSTACK_SECRET_KEY` and your hotel details. `SESSION_SECRET` is generated for you.
+3. After the first deploy, set `BASE_URL` to the site's real address, then set the Paystack webhook URL to `<BASE_URL>/api/payments/webhook`.
+
+Persistent disks need a paid Render plan (Starter). Do not host this app on Vercel or other serverless platforms: they wipe the disk, so bookings would be lost.
+
+### Checklist
+
 - Set `NODE_ENV=production`, a strong `ADMIN_PASSWORD`, and a long random `SESSION_SECRET`. The app will not start in production with the default values.
 - If the app runs behind a reverse proxy (Nginx, Caddy, Render, Railway), set `TRUST_PROXY=true` so rate limits see each guest's real IP. If Node faces the internet directly, leave it `false`.
 - Set `HOTEL_TIMEZONE` if the server's clock is in a different time zone from the hotel (most cloud servers use UTC).

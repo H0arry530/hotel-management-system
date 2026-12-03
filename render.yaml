@@ -1,0 +1,54 @@
+# Render blueprint: https://render.com/docs/blueprint-spec
+# In Render: New > Blueprint > pick this repository. Settings marked "sync: false"
+# are asked for once in the dashboard and are never stored in this file.
+services:
+  - type: web
+    name: hotel-booking
+    runtime: node
+    plan: starter # persistent disks need a paid plan; the free plan would lose all bookings
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/config
+    disk:
+      name: hotel-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_PATH
+        value: /var/data/hotel.db # on the persistent disk, kept across deploys and restarts
+      - key: TRUST_PROXY
+        value: "true" # Render sits in front of the app as a reverse proxy
+      - key: HOTEL_TIMEZONE
+        value: Africa/Lagos
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: BASE_URL
+        sync: false # e.g. https://hotel-booking.onrender.com or your own domain
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: PAYSTACK_PUBLIC_KEY
+        sync: false
+      - key: HOTEL_NAME
+        sync: false
+      - key: HOTEL_ADDRESS
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
+      - key: CONTACT_PHONE
+        sync: false
+      - key: WHATSAPP_NUMBER
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
