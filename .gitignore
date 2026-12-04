@@ -1,7 +1,10 @@
 node_modules/
 dist/
 coverage/
-.env
-data/*.db
-data/*.db-*
+.vercel
+.env*
+!.env.example
+data/
+*.db
+*.db-*
 .DS_Store

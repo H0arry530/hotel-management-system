@@ -1,12 +1,23 @@
 # Hotel Management System
 
-A hotel website and back office in one app:
+A hotel website and a separate staff app, sharing one API:
 
 - **Guest website**: guests search dates, see live availability and the total price, and book in one short form. No account needed.
 - **Online payment with Paystack**: card, bank transfer or USSD. Guests can also *reserve now and pay at the hotel* (you can switch this off).
 - **Contact by email and WhatsApp**: a floating WhatsApp button, WhatsApp/email/phone cards, a contact form, and a "Chat about this booking" button that pre-fills the booking reference.
 - **Booking confirmation**: guests get a reference (e.g. `HB-7K3M9Q2X`) and a confirmation email, and can look up their booking at `/booking`.
-- **Admin dashboard** (`/admin`): occupancy, arrivals and departures, revenue, check-in and check-out, mark bookings paid (cash, POS or transfer), cancel, walk-in and phone bookings, room types and prices, and contact messages.
+- **Staff app** (its own site, hidden from guests and search engines): each staff member has their own login and a role.
+  - **Front desk**: occupancy, arrivals and departures, check-in to specific room numbers, check-out, payments (cash, POS or transfer), cancellations, walk-in and phone bookings, and contact messages.
+  - **Room board**: every room's cleaning status (clean, inspected, needs cleaning, out of order) and who is staying in it. Rooms are marked for cleaning at check-out, and out-of-order rooms come off sale.
+  - **Setup** (managers): room types and rates, room numbers, and staff accounts.
+
+| Role | Can use |
+|---|---|
+| Manager | Everything, including rates, room numbers and staff accounts |
+| Reception | Dashboard, bookings, check-in/out, payments, walk-ins, room board, messages |
+| Housekeeping | The room board only |
+
+The API checks the role on every request (`packages/shared/src/permissions.ts`); the staff app uses the same table to decide what to show.
 
 ## Tech stack
 
@@ -16,11 +27,11 @@ A hotel website and back office in one app:
 | Animation | GSAP (hero intro, scroll reveals, parallax) and Motion, formerly Framer Motion (dialogs, menus, transitions) |
 | Data and forms | TanStack Query, React Hook Form, Zod |
 | Routing | React Router 8 |
-| API | Express 5, TypeScript, SQLite (better-sqlite3), Nodemailer |
+| API | Express 5, TypeScript, SQLite (Node's built-in `node:sqlite`), Nodemailer |
 | Tests | Vitest, Testing Library, MSW, Supertest |
-| Build | Vite 8 |
+| Build | Vite 8, esbuild (API bundle), npm workspaces |
 
-Requires Node.js 22.22 or newer.
+Requires Node.js 22.13 or newer.
 
 ## Getting started
 
@@ -30,52 +41,58 @@ cp .env.example .env     # then edit .env with your hotel details
 npm run dev
 ```
 
-Open http://localhost:5173 for the website and http://localhost:5173/admin for the dashboard. Log in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env`.
+| | Address | |
+|---|---|---|
+| Guest site | http://localhost:5173 | |
+| Staff app | http://localhost:5174 | Log in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env` (the first manager) |
+| API | http://localhost:3000/api | Both sites forward `/api` here |
 
-`npm run dev` starts the API on port 3000 and the Vite dev server on port 5173, which forwards `/api` to the API. Sample room types are added on first start. Edit them in **Admin → Rooms & rates**.
+Sample room types and room numbers are added on first start. Add staff in **Staff**, and rooms in **Rooms & rates**.
 
-To try the whole booking flow without a Paystack account, either:
+To try everything without a Paystack account, either:
 - set `PAYMENT_SIMULATOR=true` and leave `PAYSTACK_SECRET_KEY` empty, or
-- set `DEMO_MODE=true`, which also loads sample bookings and messages into an in-memory database and turns email off.
+- set `DEMO_MODE=true`, which also loads sample bookings, room statuses and messages into an in-memory database, adds one login per role (shown on the staff login page), and turns email off.
 
 ## Scripts
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | API and website with live reload |
-| `npm test` | All tests (API and UI) |
+| `npm run dev` | API, guest site and staff app with live reload |
+| `npm test` | All tests (API, shared code, both apps) |
 | `npm run test:watch` | Tests in watch mode |
 | `npm run coverage` | Tests with a coverage report |
-| `npm run typecheck` | TypeScript checks for the UI, API and config |
+| `npm run typecheck` | TypeScript checks for every workspace |
 | `npm run lint` | ESLint |
 | `npm run format` | Prettier |
 | `npm run check` | Type check, lint and test: run before committing |
-| `npm run build` | Type check, then build the website (`dist/client`) and the API (`dist/node`) |
-| `npm start` | Run the built app: the API also serves the website |
+| `npm run build` | Type check, then build both sites and bundle the API |
+| `npm start` | Run the built API; it also serves the built guest site |
 
 ## Project layout
 
 ```
-src/
-  shared/            Code used by both the API and the website
-    schemas.ts       Zod schemas: validate API requests and website forms
-    types.ts         API response types
-    constants.ts     Booking statuses, payment methods, labels
-    dates.ts         Calendar-date helpers
-  server/            Express API
-    config.ts        Settings from environment variables (refuses unsafe production settings)
-    context.ts       Builds the services; tests swap in fakes
-    bookings.ts      Booking rules: availability, holds, payments, front-desk changes
-    inventory.ts     Room availability per night
-    payments.ts      Paystack gateway and the payment simulator
-    routes/          Public and admin endpoints
-    *.test.ts        API and booking-rule tests
-  client/            React website
-    features/        Home, rooms and booking dialog, my booking, contact, admin
-    components/ui/   Buttons, form fields, dialog, badges, scroll reveal
-    lib/             API client, formatting
-    test/            Test setup, MSW handlers, fixtures
-api/index.ts         Vercel serverless entry
+apps/
+  web/                 Guest site (React): home, rooms, booking, payment, contact
+  admin/               Staff app (React): dashboard, bookings, check-in/out, room board,
+                       rooms & rates, staff, messages
+  api/                 Express API
+    src/config.ts      Settings from environment variables (refuses unsafe production settings)
+    src/auth.ts        Staff logins, sessions and role checks
+    src/bookings.ts    Booking rules: availability, holds, payments, check-in/out
+    src/inventory.ts   Room availability per night (sellable rooms = active, not out of order)
+    src/routes/        Public, front desk, rooms/housekeeping and staff endpoints
+    src/setup.ts       Seeding and the demo reset
+    src/*.test.ts      API tests
+packages/
+  shared/              Used by all three
+    src/schemas.ts     Zod schemas: validate API requests and forms
+    src/permissions.ts What each staff role may do
+    src/types.ts       API response types
+    src/ui/            Buttons, form fields, dialog, badges
+    src/client/        API client, formatting, site settings hook
+scripts/
+  vite-app.ts          Vite and test settings shared by both sites
+  vercel-output.mjs    Writes each site's Vercel deployment (see below)
 ```
 
 ## Your contact details
@@ -113,19 +130,26 @@ Fill in the `SMTP_*` settings to send confirmation emails to guests and booking 
 
 ## Demo on Vercel
 
-Vercel can host a **demo** of this app, but not the real thing: its serverless functions cannot keep a database file, so bookings would be lost.
+Vercel can host a **demo**, but not the real thing: its serverless functions cannot keep a database file. On Vercel the API runs in **demo mode** automatically:
 
-On Vercel the app runs in **demo mode** automatically (`DEMO_MODE` is on by default when the `VERCEL` variable is set):
+- Sample rooms, bookings, room statuses and messages live in memory. They are put back every 24 hours (`DEMO_RESET_HOURS`), whenever Vercel starts a fresh instance, or when a manager clicks **Reset demo data**. Separate instances do not share data.
+- Payments are always simulated and no emails are sent.
+- The staff login page offers one demo login per role (password `demo1234`). Set `ADMIN_PASSWORD` in Vercel to give them a private password instead (they are then no longer shown).
 
-- Sample rooms, bookings and messages are loaded into an in-memory database. Data resets whenever Vercel starts a fresh instance, and separate instances do not share data.
-- Payments are always simulated, even if a Paystack key is set, and no emails are sent.
-- The admin login is `demo@example.com` / `demo1234` and is shown on the login page. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in Vercel to use your own (it is then no longer shown).
+It deploys as **two Vercel projects** from the same repository:
 
-To deploy, import the GitHub repository at https://vercel.com/new, or run `npx vercel` in this folder. `vercel.json` already sets the build command and routing, and no settings are required.
+| Project | Root Directory | Serves | Environment variable |
+|---|---|---|---|
+| Guest site | `apps/web` | The guest site, and the API at `/api` | none needed |
+| Staff app | `apps/admin` | The staff app; `/api` is forwarded to the guest site's API | `API_ORIGIN` = the guest site's address, e.g. `https://grandhaven.vercel.app` |
+
+For each: import the repository at https://vercel.com/new, set the **Root Directory**, add the environment variable, and deploy. Each app's `vercel.json` sets the install and build commands. The build writes Vercel's deployment output directly (`scripts/vercel-output.mjs`), so what is tested locally is what runs there.
+
+The staff app forwards `/api` instead of calling the guest site's address directly, so its login cookie belongs to the staff app's own domain. The staff app is marked `noindex` and is not linked from the guest site.
 
 ## Going live
 
-Run the built app on a host that keeps files between restarts: a VPS, or Render or Railway with a persistent disk.
+Run the built API on a host that keeps files between restarts: a VPS, or Render or Railway with a persistent disk. It serves the guest site too; host the staff app (`apps/admin/dist`) on its own address, forwarding `/api` to the API.
 
 ```bash
 npm ci
@@ -133,6 +157,7 @@ npm run build
 npm start
 ```
 
+- The first start creates a manager account from `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Log in to the staff app and add the rest of the team in **Staff**.
 - Set `NODE_ENV=production`, a strong `ADMIN_PASSWORD`, a long random `SESSION_SECRET` and `PAYSTACK_SECRET_KEY`. The app refuses to start in production without them.
 - If the app runs behind a reverse proxy (Nginx, Caddy, Render, Railway), set `TRUST_PROXY=true` so rate limits see each guest's real IP. If Node faces the internet directly, leave it `false`.
 - Set `HOTEL_TIMEZONE` if the server's clock is in a different time zone from the hotel (most cloud servers use UTC).

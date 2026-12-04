@@ -5,7 +5,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage', 'node_modules', 'public'] },
+  { ignores: ['**/dist', '**/.vercel', 'coverage', '**/node_modules', 'public'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
@@ -15,7 +15,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/client/**/*.{ts,tsx}'],
+    files: ['apps/web/src/**/*.{ts,tsx}', 'apps/admin/src/**/*.{ts,tsx}', 'packages/shared/src/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },
     extends: [reactHooks.configs.flat.recommended],
     plugins: { 'react-refresh': reactRefresh },
@@ -24,7 +24,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/server/**/*.ts', 'api/**/*.ts', '*.config.{js,ts}'],
+    files: ['apps/api/**/*.{ts,mjs}', 'scripts/**', '**/*.config.{js,ts}'],
     languageOptions: { globals: globals.node },
   },
 );

@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tools.tsbuildinfo",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowJs": true,
+    "types": ["node"],
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "*.config.ts",
+    "eslint.config.js",
+    "scripts",
+    "apps/*/vite.config.ts",
+    "packages/*/vite.config.ts",
+    "apps/api/vitest.config.ts",
+    "apps/api/scripts"
+  ]
+}

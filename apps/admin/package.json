@@ -1,0 +1,25 @@
+{
+  "name": "@grandhaven/admin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Staff app: front desk, rooms, housekeeping and staff accounts",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "vercel-build": "vite build && node ../../scripts/vercel-output.mjs admin"
+  },
+  "dependencies": {
+    "@grandhaven/shared": "*",
+    "@hookform/resolvers": "^7.0.10",
+    "@tanstack/react-query": "^5.108.4",
+    "lucide-react": "^1.87.0",
+    "motion": "^14.14.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.92.0",
+    "react-router": "^8.5.3",
+    "zod": "^4.6.7"
+  }
+}

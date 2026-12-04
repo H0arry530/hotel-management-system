@@ -1,0 +1,4 @@
+@import 'tailwindcss';
+@import '@grandhaven/shared/theme.css';
+/* Tailwind only scans this app by default; the shared UI components need their classes too. */
+@source '../../../packages/shared/src';
