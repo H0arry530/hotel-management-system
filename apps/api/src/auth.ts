@@ -53,7 +53,7 @@ export interface Auth {
   endSession(res: Response): void;
   /** The logged-in, still-active staff member, or null. */
   currentStaff(req: Request): Promise<SessionStaff | null>;
-  /** Middleware: 401 unless logged in. Writes must be JSON, which a cross-site form cannot send (CSRF guard). */
+  /** Middleware: 401 unless logged in. Writes with a body must be JSON, which a cross-site form cannot send (CSRF guard). */
   requireStaff: RequestHandler;
   /** Middleware: 403 unless the logged-in staff member's role has this permission. */
   allow(permission: Permission): RequestHandler;
@@ -120,7 +120,9 @@ export function createAuth(config: Config, db: Db, now: () => Date): Auth {
         res.status(401).json({ error: 'Please log in.' });
         return;
       }
-      if (req.method !== 'GET' && !req.is('application/json')) {
+      // Forms on other sites can POST plain form data with our cookie, but not JSON (and not
+      // PUT, PATCH or DELETE at all), so writes with a body must be JSON.
+      if (['POST', 'PUT', 'PATCH'].includes(req.method) && !req.is('application/json')) {
         res.status(415).json({ error: 'Expected JSON.' });
         return;
       }

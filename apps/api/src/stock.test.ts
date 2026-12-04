@@ -137,6 +137,25 @@ describe('stock', () => {
       .expect(400);
   });
 
+  it('deletes a product added by mistake, but never one with stock history', async () => {
+    const h = await createHarness();
+    const manager = await h.admin();
+    const mistake = await addItem(manager, { ...beer, name: 'Typo Lagr' });
+    const used = await addItem(manager);
+    await manager.post('/api/admin/inventory/purchases').send({ itemId: used, quantity: 1, unitCost: 600 }).expect(201);
+
+    await (await h.staff('auditor')).delete(`/api/admin/inventory/items/${mistake}`).expect(403);
+    await (await h.staff('storekeeper')).delete(`/api/admin/inventory/items/${mistake}`).expect(200);
+    const refused = await manager.delete(`/api/admin/inventory/items/${used}`).expect(409);
+    expect(refused.body.error).toMatch(/has stock history.*Switch it off/);
+    await manager.delete(`/api/admin/inventory/items/${mistake}`).expect(404);
+
+    const names = (await manager.get('/api/admin/inventory').expect(200)).body.items.map(
+      (i: { name: string }) => i.name,
+    );
+    expect(names).toEqual(['Star Lager']);
+  });
+
   it('lets each role do only its part', async () => {
     const h = await createHarness();
     const id = await addItem(await h.admin());

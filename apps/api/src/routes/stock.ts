@@ -35,6 +35,11 @@ export function stockRouter(ctx: AppContext): Router {
     res.json({ item: toInventoryItem(item) });
   });
 
+  router.delete('/inventory/items/:id', auth.allow('inventory.manage'), async (req, res) => {
+    await stock.deleteItem(idParam(req.params.id));
+    res.json({ ok: true });
+  });
+
   router.get('/inventory/movements', auth.allow('inventory.view'), async (req, res) => {
     const rows = await stock.movements(parse(movementsQuerySchema, req.query));
     res.json({ movements: rows.map(toMovement) });

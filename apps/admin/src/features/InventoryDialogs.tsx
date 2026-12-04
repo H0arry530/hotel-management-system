@@ -16,9 +16,9 @@ import {
 } from '@grandhaven/shared';
 import { formatMoney, plural, useSiteConfig } from '@grandhaven/shared/client';
 import { Alert, Button, Dialog, Field, Input, Select, Textarea } from '@grandhaven/shared/ui';
-import { useAdjust, useIssue, usePurchase, useSaveItem } from './queries';
+import { useAdjust, useDeleteItem, useIssue, usePurchase, useSaveItem } from './queries';
 
-export type StockAction = 'item' | 'purchase' | 'issue' | 'adjust';
+export type StockAction = 'item' | 'purchase' | 'issue' | 'adjust' | 'delete';
 
 interface StockDialogProps {
   action: StockAction | null;
@@ -33,11 +33,12 @@ const TITLES: Record<StockAction, (item: InventoryItem | null) => string> = {
   purchase: (item) => `Buy in ${item?.name ?? ''}`,
   issue: (item) => `Issue ${item?.name ?? ''}`,
   adjust: (item) => `Adjust ${item?.name ?? ''}`,
+  delete: (item) => `Delete ${item?.name ?? ''}?`,
 };
 
 export function StockDialog({ action, item, categories, onClose }: StockDialogProps) {
   const description =
-    item && action !== 'item'
+    item && action !== 'item' && action !== 'delete'
       ? `In stock: store ${item.onHand.store}, bar ${item.onHand.bar}, restaurant ${item.onHand.restaurant} (${plural(item.total, item.unit)} in all)`
       : undefined;
   return (
@@ -51,6 +52,7 @@ export function StockDialog({ action, item, categories, onClose }: StockDialogPr
       {action === 'purchase' && item && <PurchaseForm key={item.id} item={item} onDone={onClose} />}
       {action === 'issue' && item && <IssueForm key={item.id} item={item} onDone={onClose} />}
       {action === 'adjust' && item && <AdjustForm key={item.id} item={item} onDone={onClose} />}
+      {action === 'delete' && item && <DeleteItem key={item.id} item={item} onDone={onClose} />}
     </Dialog>
   );
 }
@@ -383,5 +385,82 @@ function AdjustForm({ item, onDone }: { item: InventoryItem; onDone: () => void 
       </Field>
       <Actions pending={adjust.isPending} label="Save adjustment" onCancel={onDone} />
     </form>
+  );
+}
+
+/** Units have moved in or out at some point, so the product's records must stay. */
+const hasStockHistory = (i: InventoryItem) => i.purchased > 0 || i.issued > 0 || i.sold > 0 || i.adjusted !== 0;
+
+/**
+ * Deletes a product added by mistake. A product with stock history can't be deleted (the
+ * auditor needs its records); it can be switched off instead, which hides it from the lists.
+ */
+function DeleteItem({ item, onDone }: { item: InventoryItem; onDone: () => void }) {
+  const remove = useDeleteItem();
+  const save = useSaveItem();
+  const error = remove.error ?? save.error;
+
+  if (hasStockHistory(item)) {
+    return (
+      <div className="flex flex-col gap-5">
+        <Alert>
+          {item.name} has stock history ({plural(item.purchased, item.unit)} bought in), so it can&apos;t be deleted:
+          those records stay for auditing.{' '}
+          {item.active ? 'Switch it off instead to hide it from sales and stock lists.' : 'It is already switched off.'}
+        </Alert>
+        {error && <Alert tone="error">{error.message}</Alert>}
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onDone}>
+            Close
+          </Button>
+          {item.active && (
+            <Button
+              loading={save.isPending}
+              onClick={() =>
+                save.mutate(
+                  {
+                    id: item.id,
+                    body: {
+                      name: item.name,
+                      category: item.category,
+                      unit: item.unit,
+                      reorderLevel: item.reorderLevel,
+                      costPrice: item.costPrice,
+                      salePrice: item.salePrice,
+                      active: false,
+                    },
+                  },
+                  { onSuccess: onDone },
+                )
+              }
+            >
+              Switch it off
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <p className="text-sm text-ink-soft">
+        {item.name} has never been bought in, issued or sold, so deleting it removes nothing else. This can&apos;t be
+        undone.
+      </p>
+      {error && <Alert tone="error">{error.message}</Alert>}
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" onClick={onDone}>
+          Keep it
+        </Button>
+        <Button
+          variant="danger"
+          loading={remove.isPending}
+          onClick={() => remove.mutate(item.id, { onSuccess: onDone })}
+        >
+          Delete product
+        </Button>
+      </div>
+    </div>
   );
 }

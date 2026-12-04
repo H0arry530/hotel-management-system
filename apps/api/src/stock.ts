@@ -207,6 +207,26 @@ export function createStockService({ db, config, now }: StockDeps) {
       return (await getItem(itemId!))!;
     },
 
+    /**
+     * Deletes a product added by mistake. One with any stock history (or sales) is refused:
+     * those records stay for auditing, so it can only be switched off.
+     */
+    async deleteItem(id: number): Promise<void> {
+      await db.tx(async (tx) => {
+        const item = await lockItem(tx, id);
+        const used =
+          (await tx.one('SELECT 1 FROM stock_movements WHERE item_id = $1 LIMIT 1', [id])) ??
+          (await tx.one('SELECT 1 FROM sales WHERE item_id = $1 LIMIT 1', [id]));
+        if (used) {
+          throw new AppError(
+            `${item.name} has stock history, so it can't be deleted: those records stay for auditing. Switch it off instead to hide it.`,
+            409,
+          );
+        }
+        await tx.run('DELETE FROM items WHERE id = $1', [id]);
+      });
+    },
+
     async movements(query: { itemId?: number | undefined; kind?: MovementKind | undefined; limit: number }) {
       return db.query<MovementWithNames>(
         `${MOVEMENT_SELECT}

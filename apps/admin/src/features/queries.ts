@@ -145,6 +145,7 @@ export const useSaveItem = () =>
   useAdminMutation(({ id, body }: { id: number | null; body: ItemRequestInput }) =>
     id === null ? api.createItem(body) : api.updateItem(id, body),
   );
+export const useDeleteItem = () => useAdminMutation((id: number) => api.deleteItem(id));
 export const usePurchase = () => useAdminMutation((body: PurchaseRequestInput) => api.purchase(body));
 export const useIssue = () => useAdminMutation((body: IssueRequestInput) => api.issue(body));
 export const useAdjust = () => useAdminMutation((body: AdjustmentRequestInput) => api.adjust(body));

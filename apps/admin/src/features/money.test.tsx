@@ -2,7 +2,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { todayIn, type FinancePeriod } from '@grandhaven/shared';
-import { financeReport, inventory, remittance, sale } from '../test/fixtures';
+import { financeReport, inventory, inventoryItem, remittance, sale } from '../test/fixtures';
 import { createRecorder, renderAdmin } from '../test/helpers';
 import { http, HttpResponse, server } from '../test/server';
 
@@ -35,9 +35,46 @@ beforeEach(() => {
 const rows = () => screen.getAllByRole('row').slice(1);
 
 describe('inventory', () => {
+  it('deletes a product added by mistake, after confirming', async () => {
+    const mistake = inventoryItem({ id: 9, name: 'Typo Lagr', purchased: 0, issued: 0, sold: 0, adjusted: 0 });
+    let deleted = 0;
+    server.use(
+      http.get('/api/admin/inventory', () => HttpResponse.json({ ...inventory, items: [...inventory.items, mistake] })),
+      http.delete('/api/admin/inventory/items/9', () => {
+        deleted += 1;
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    const { user } = renderAdmin('/inventory', 'storekeeper');
+    await user.click(await screen.findByRole('button', { name: 'Delete: Typo Lagr' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Typo Lagr?' });
+    expect(deleted).toBe(0);
+    await user.click(within(dialog).getByRole('button', { name: 'Delete product' }));
+    await waitFor(() => expect(deleted).toBe(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('offers to switch off a product with stock history instead of deleting it', async () => {
+    const sent: unknown[] = [];
+    server.use(
+      http.put('/api/admin/inventory/items/1', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ item: inventoryItem({ active: false }) });
+      }),
+    );
+    const { user } = renderAdmin('/inventory', 'manager');
+    await user.click(await screen.findByRole('button', { name: 'Delete: Star Lager' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Star Lager?' });
+    expect(within(dialog).getByText(/has stock history/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Delete product' })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Switch it off' }));
+    await waitFor(() => expect(sent).toEqual([expect.objectContaining({ name: 'Star Lager', active: false })]));
+  });
+
   it('filters by status, search and category, read-only for auditors', async () => {
     const { user } = renderAdmin('/inventory', 'auditor');
     const figures = await screen.findByRole('list', { name: 'Stock figures' });
+    expect(screen.queryByRole('button', { name: /^Delete:/ })).not.toBeInTheDocument();
     expect(within(figures).getByText('Finished').nextSibling).toHaveTextContent('1');
     expect(rows()).toHaveLength(3);
 

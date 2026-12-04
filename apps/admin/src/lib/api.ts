@@ -106,6 +106,7 @@ export const api = {
     request<{ item: InventoryItem }>('/admin/inventory/items', { method: 'POST', body }),
   updateItem: (id: number, body: ItemRequestInput) =>
     request<{ item: InventoryItem }>(`/admin/inventory/items/${id}`, { method: 'PUT', body }),
+  deleteItem: (id: number) => request<{ ok: true }>(`/admin/inventory/items/${id}`, { method: 'DELETE' }),
   movements: (query: MovementsQuery) =>
     request<{ movements: StockMovement[] }>('/admin/inventory/movements', { query }),
   purchase: (body: PurchaseRequestInput) =>

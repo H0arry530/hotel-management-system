@@ -302,6 +302,17 @@ function StockList({
                           Edit
                         </Button>
                       )}
+                      {can.manage && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-danger hover:bg-danger/10"
+                          onClick={() => onAction('delete', i)}
+                          aria-label={`Delete: ${i.name}`}
+                        >
+                          Delete
+                        </Button>
+                      )}
                     </div>
                   </td>
                 </tr>
