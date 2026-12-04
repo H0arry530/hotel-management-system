@@ -19,6 +19,7 @@ async function seedAll(tx: Db, { config, now }: SetupDeps) {
     config.demo
       ? config.demoStaff
       : [{ name: 'Manager', email: config.admin.email, role: 'manager', password: config.admin.password }],
+    { demo: config.demo },
   );
   if (config.demo) {
     await seedDemoData(tx, config, now);

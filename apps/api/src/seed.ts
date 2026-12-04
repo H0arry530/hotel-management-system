@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { StaffRole } from '@grandhaven/shared';
 import type { Db } from './db.js';
 import { hashPassword } from './passwords.js';
@@ -79,20 +80,29 @@ export interface NewStaff {
 }
 
 // Hashing is deliberately slow; demo resets re-create the same accounts, so reuse their hashes.
-// Same hash = same session signature, so staff stay logged in across a demo reset.
 const hashCache = new Map<string, string>();
-function cachedHash(email: string, password: string) {
-  const key = `${email}\n${password}`;
+
+/**
+ * The stored hash for a seeded account. Demo accounts (public passwords) get a salt derived
+ * from their email, so every server instance sharing the database writes the same hash, and
+ * staff stay logged in across a demo reset (sessions are tied to the hash). Real accounts get
+ * a random salt.
+ */
+function seedHash(email: string, password: string, stableSalt: boolean) {
+  const key = `${stableSalt}\n${email}\n${password}`;
   let hash = hashCache.get(key);
   if (!hash) {
-    hash = hashPassword(password);
+    const salt = stableSalt
+      ? crypto.createHash('sha256').update(`grandhaven-demo:${email}`).digest().subarray(0, 16)
+      : undefined;
+    hash = hashPassword(password, salt);
     hashCache.set(key, hash);
   }
   return hash;
 }
 
 /** Adds staff accounts if there are none yet. Returns how many were added. */
-export async function seedStaff(db: Db, staff: NewStaff[]): Promise<number> {
+export async function seedStaff(db: Db, staff: NewStaff[], { demo = false } = {}): Promise<number> {
   if ((await count(db, 'staff')) > 0) return 0;
   await db.tx(async (tx) => {
     for (const s of staff) {
@@ -101,7 +111,7 @@ export async function seedStaff(db: Db, staff: NewStaff[]): Promise<number> {
         s.name,
         email,
         s.role,
-        cachedHash(email, s.password),
+        seedHash(email, s.password, demo),
       ]);
     }
   });

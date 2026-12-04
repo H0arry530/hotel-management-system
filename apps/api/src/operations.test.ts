@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 // Staff roles, check-in/out with room numbers, housekeeping, room setup, staff accounts, demo reset.
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
@@ -330,6 +331,24 @@ describe('demo reset', () => {
     // A second instance sharing the database sees the fresh reset and leaves it alone.
     const other = createDemoControl({ db: ctx.db, config: ctx.config, now: () => clock });
     expect(await other.resetIfDue()).toBe(false);
+  });
+
+  it('gives demo accounts the same password hash on every server, so a reset keeps everyone logged in', async () => {
+    const { ctx } = await appFor(demoConfig());
+    const row = await ctx.db.one<{ password_hash: string }>(
+      `SELECT password_hash FROM staff WHERE email = 'demo@example.com'`,
+    );
+    const salt = crypto.createHash('sha256').update('grandhaven-demo:demo@example.com').digest().subarray(0, 16);
+    expect(row?.password_hash.split(':')[1]).toBe(salt.toString('base64url'));
+    // Real (non-demo) accounts keep a random salt.
+    const h = await createHarness();
+    const manager = await h.db.one<{ password_hash: string }>(`SELECT password_hash FROM staff WHERE role = 'manager'`);
+    const stableForManager = crypto
+      .createHash('sha256')
+      .update(`grandhaven-demo:${STAFF_EMAILS.manager}`)
+      .digest()
+      .subarray(0, 16);
+    expect(manager?.password_hash.split(':')[1]).not.toBe(stableForManager.toString('base64url'));
   });
 
   it('is for managers only, and only in demo mode', async () => {
