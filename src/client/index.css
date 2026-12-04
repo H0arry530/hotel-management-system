@@ -1,0 +1,66 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-display: 'Cormorant Garamond', ui-serif, Georgia, serif;
+  --font-sans: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+
+  --color-ink: #12161c;
+  --color-ink-soft: #2a313b;
+  --color-muted: #6b6f76;
+
+  --color-sand-50: #fbf8f3;
+  --color-sand-100: #f5efe5;
+  --color-sand-200: #ebe2d3;
+  --color-sand-300: #dccfb9;
+
+  --color-brass-300: #dcc391;
+  --color-brass-400: #c7a467;
+  --color-brass-500: #b08a4a;
+  --color-brass-600: #8f6e35;
+
+  --color-forest-700: #1f3a33;
+  --color-forest-800: #162b26;
+  --color-forest-900: #0f1f1b;
+
+  --color-success: #2f6b4f;
+  --color-warn: #a86200;
+  --color-danger: #a3352b;
+  --color-whatsapp: #1fa855;
+
+  --ease-luxe: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    /* Cormorant defaults to old-style figures, where 1 looks like I. Use lining figures everywhere. */
+    font-variant-numeric: lining-nums;
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-sand-50 font-sans text-ink antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display tracking-tight text-balance;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brass-500;
+  }
+  ::selection {
+    @apply bg-brass-300 text-ink;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

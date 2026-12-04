@@ -1,0 +1,47 @@
+import type { ReactNode } from 'react';
+import { STATUS_LABELS, type BookingStatus } from '../../../shared/constants';
+import { cn } from '../../lib/cn';
+
+const tones = {
+  neutral: 'bg-ink/5 text-ink-soft ring-ink/10',
+  success: 'bg-success/10 text-success ring-success/20',
+  warn: 'bg-warn/10 text-warn ring-warn/20',
+  danger: 'bg-danger/10 text-danger ring-danger/20',
+  brass: 'bg-brass-400/15 text-brass-600 ring-brass-500/25',
+} as const;
+export type Tone = keyof typeof tones;
+
+export function Badge({
+  tone = 'neutral',
+  className,
+  children,
+}: {
+  tone?: Tone;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ring-1 ring-inset',
+        tones[tone],
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+const STATUS_TONES: Record<BookingStatus, Tone> = {
+  pending_payment: 'warn',
+  confirmed: 'success',
+  checked_in: 'brass',
+  checked_out: 'neutral',
+  cancelled: 'danger',
+  expired: 'danger',
+};
+
+export function StatusBadge({ status }: { status: BookingStatus }) {
+  return <Badge tone={STATUS_TONES[status]}>{STATUS_LABELS[status]}</Badge>;
+}
