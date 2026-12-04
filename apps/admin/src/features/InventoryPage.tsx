@@ -126,10 +126,12 @@ function SummaryCards({ summary: s }: { summary: InventorySummary }) {
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: i * 0.04, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-          className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-ink/5"
+          className="min-w-0 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-ink/5"
         >
           <p className="text-xs font-semibold tracking-[0.12em] text-muted uppercase">{card.label}</p>
-          <p className={cn('mt-3 font-display text-3xl font-semibold', card.tone)}>{card.value}</p>
+          <p className={cn('mt-3 font-display text-2xl font-semibold tabular-nums break-words sm:text-3xl', card.tone)}>
+            {card.value}
+          </p>
           <p className="mt-1 text-xs text-muted">{card.sub}</p>
         </motion.li>
       ))}

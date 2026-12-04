@@ -137,6 +137,7 @@ export default function DashboardPage() {
                 .map((card, i) => (
                   <motion.li
                     key={card.label}
+                    className="min-w-0"
                     initial={{ opacity: 0, y: 16 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: i * 0.04, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
@@ -171,7 +172,7 @@ function StatCardView({ card }: { card: StatCard }) {
       <p className="text-xs font-semibold tracking-[0.12em] text-muted uppercase">{card.label}</p>
       <p
         className={cn(
-          'mt-3 font-display text-4xl font-semibold',
+          'mt-3 font-display text-2xl font-semibold tabular-nums break-words sm:text-4xl',
           card.tone === 'danger' && 'text-danger',
           card.tone === 'warn' && 'text-warn',
         )}
