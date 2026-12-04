@@ -3,7 +3,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { can, type Permission } from '@grandhaven/shared';
 import type {
+  AdjustmentRequestInput,
   AdminBookingsQuery,
+  IssueRequestInput,
+  ItemRequestInput,
+  PurchaseRequestInput,
+  RemittanceRequestInput,
+  RemittanceReviewInput,
+  RemittancesQuery,
+  SaleRequestInput,
+  SalesQuery,
   BookingRequestInput,
   BookingUpdate,
   HousekeepingUpdateInput,
@@ -13,7 +22,7 @@ import type {
   StaffCreateRequestInput,
   StaffUpdateRequest,
 } from '@grandhaven/shared';
-import { api } from '../lib/api';
+import { api, type FinanceQuery, type MovementsQuery } from '../lib/api';
 
 export const adminKeys = {
   all: ['admin'] as const,
@@ -25,6 +34,11 @@ export const adminKeys = {
   rooms: ['admin', 'rooms'] as const,
   staff: ['admin', 'staff'] as const,
   messages: ['admin', 'messages'] as const,
+  inventory: ['admin', 'inventory'] as const,
+  movements: (query: MovementsQuery) => ['admin', 'movements', query] as const,
+  sales: (query: SalesQuery) => ['admin', 'sales', query] as const,
+  remittances: (query: RemittancesQuery) => ['admin', 'remittances', query] as const,
+  finance: (query: FinanceQuery) => ['admin', 'finance', query] as const,
 };
 
 export function useSession() {
@@ -73,6 +87,26 @@ export function useMessages(enabled = true) {
   return useQuery({ queryKey: adminKeys.messages, queryFn: api.messages, enabled });
 }
 
+export function useInventory(enabled = true) {
+  return useQuery({ queryKey: adminKeys.inventory, queryFn: api.inventory, enabled });
+}
+
+export function useMovements(query: MovementsQuery, enabled = true) {
+  return useQuery({ queryKey: adminKeys.movements(query), queryFn: () => api.movements(query), enabled });
+}
+
+export function useSales(query: SalesQuery, enabled = true) {
+  return useQuery({ queryKey: adminKeys.sales(query), queryFn: () => api.sales(query), enabled });
+}
+
+export function useRemittances(query: RemittancesQuery) {
+  return useQuery({ queryKey: adminKeys.remittances(query), queryFn: () => api.remittances(query) });
+}
+
+export function useFinance(query: FinanceQuery) {
+  return useQuery({ queryKey: adminKeys.finance(query), queryFn: () => api.finance(query) });
+}
+
 /** A mutation that refreshes all staff data when it succeeds. */
 function useAdminMutation<TVars, TData>(fn: (vars: TVars) => Promise<TData>) {
   const queryClient = useQueryClient();
@@ -107,3 +141,14 @@ export const useUpdateStaff = () =>
 export const useMarkMessage = () =>
   useAdminMutation(({ id, isRead }: { id: number; isRead: boolean }) => api.markMessage(id, isRead));
 export const useResetDemo = () => useAdminMutation(() => api.resetDemo());
+export const useSaveItem = () =>
+  useAdminMutation(({ id, body }: { id: number | null; body: ItemRequestInput }) =>
+    id === null ? api.createItem(body) : api.updateItem(id, body),
+  );
+export const usePurchase = () => useAdminMutation((body: PurchaseRequestInput) => api.purchase(body));
+export const useIssue = () => useAdminMutation((body: IssueRequestInput) => api.issue(body));
+export const useAdjust = () => useAdminMutation((body: AdjustmentRequestInput) => api.adjust(body));
+export const useRecordSale = () => useAdminMutation((body: SaleRequestInput) => api.recordSale(body));
+export const useSubmitRemittance = () => useAdminMutation((body: RemittanceRequestInput) => api.submitRemittance(body));
+export const useReviewRemittance = () =>
+  useAdminMutation(({ id, body }: { id: number; body: RemittanceReviewInput }) => api.reviewRemittance(id, body));

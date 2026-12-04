@@ -17,6 +17,9 @@ export async function bundleApi(entry, outfile) {
     format: 'esm',
     sourcemap: true,
     legalComments: 'none',
+    // pg-native is an optional add-on pg never needs here. The embedded Postgres loads its
+    // WebAssembly files from its own folder, so it stays a separate package (see vercel-output).
+    external: ['pg-native', '@electric-sql/pglite'],
     logLevel: 'warning',
     // Some dependencies are CommonJS and call require(); give them one inside the ES module.
     banner: {

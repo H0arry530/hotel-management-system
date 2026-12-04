@@ -36,7 +36,7 @@ export function LoginPage() {
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-        className="w-full max-w-md rounded-3xl bg-sand-50 p-8 shadow-2xl sm:p-10"
+        className="w-full max-w-2xl rounded-3xl bg-sand-50 p-8 shadow-2xl sm:p-10"
       >
         <Eyebrow>{config?.hotel.name ?? 'Hotel'}</Eyebrow>
         <h1 className="mt-4 text-4xl font-semibold">Staff login</h1>
@@ -46,7 +46,7 @@ export function LoginPage() {
             <h2 id="demo-logins" className="font-sans text-sm font-semibold tracking-normal">
               Try the demo as…
             </h2>
-            <ul className="mt-3 grid gap-2">
+            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
               {demoAccounts.map((account) => (
                 <li key={account.role}>
                   <button

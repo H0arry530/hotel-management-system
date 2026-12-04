@@ -23,68 +23,74 @@ export function frontDeskRouter(ctx: AppContext): Router {
   const view = auth.allow('bookings.view');
   const manage = auth.allow('bookings.manage');
 
-  router.get('/bookings', view, (req, res) => {
+  router.get('/bookings', view, async (req, res) => {
     const { status, view: list, q } = parse(adminBookingsQuerySchema, req.query);
     const where: string[] = [];
-    const params: Record<string, string> = { today: today() };
+    const params: unknown[] = [today()];
     if (status) {
-      where.push('b.status = @status');
-      params.status = status;
+      params.push(status);
+      where.push(`b.status = $${params.length}`);
     }
-    if (list === 'arrivals') where.push(`b.check_in = @today AND b.status = 'confirmed'`);
+    if (list === 'arrivals') where.push(`b.check_in = $1 AND b.status = 'confirmed'`);
     // Includes guests who should have left already but have not been checked out.
-    if (list === 'departures') where.push(`b.check_out <= @today AND b.status = 'checked_in'`);
+    if (list === 'departures') where.push(`b.check_out <= $1 AND b.status = 'checked_in'`);
     if (list === 'inhouse') where.push(`b.status = 'checked_in'`);
-    if (list === 'upcoming') where.push(`b.check_in >= @today AND b.status IN ('confirmed', 'pending_payment')`);
+    if (list === 'upcoming') where.push(`b.check_in >= $1 AND b.status IN ('confirmed', 'pending_payment')`);
     if (q) {
-      where.push('(b.reference LIKE @q OR b.guest_name LIKE @q OR b.guest_email LIKE @q OR b.guest_phone LIKE @q)');
-      params.q = `%${q}%`;
+      params.push(`%${q}%`);
+      const p = `$${params.length}`;
+      where.push(
+        `(b.reference ILIKE ${p} OR b.guest_name ILIKE ${p} OR b.guest_email ILIKE ${p} OR b.guest_phone ILIKE ${p})`,
+      );
     }
-    const rows = db
-      .prepare<Record<string, string>, BookingWithRoom>(
-        `${BOOKING_SELECT}
-         FROM bookings b JOIN room_types r ON r.id = b.room_type_id
-         ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-         ORDER BY ${list === 'upcoming' ? 'b.check_in ASC' : 'b.created_at DESC, b.id DESC'} LIMIT 500`,
-      )
-      .all(params);
+    // $1 (today) is always passed; make sure the query mentions it.
+    where.push('$1::text IS NOT NULL');
+    const rows = await db.query<BookingWithRoom>(
+      `${BOOKING_SELECT}
+       FROM bookings b JOIN room_types r ON r.id = b.room_type_id
+       WHERE ${where.join(' AND ')}
+       ORDER BY ${list === 'upcoming' ? 'b.check_in ASC' : 'b.created_at DESC, b.id DESC'} LIMIT 500`,
+      params,
+    );
     res.json({ bookings: rows.map(toAdminBooking) });
   });
 
   // Walk-in or phone booking
-  router.post('/bookings', manage, (req, res) => {
+  router.post('/bookings', manage, async (req, res) => {
     const input = parse(bookingRequestSchema, req.body);
     const markPaid = (req.body as { markPaid?: unknown } | undefined)?.markPaid !== false;
-    res.status(201).json({ booking: toAdminBooking(bookings.create(input, { source: 'walk_in', markPaid })) });
+    const booking = await bookings.create(input, { source: 'walk_in', markPaid });
+    res.status(201).json({ booking: toAdminBooking(booking) });
   });
 
-  router.patch('/bookings/:id', manage, (req, res) => {
-    const updated = bookings.update(idParam(req.params.id), parse(bookingUpdateSchema, req.body));
+  router.patch('/bookings/:id', manage, async (req, res) => {
+    const updated = await bookings.update(idParam(req.params.id), parse(bookingUpdateSchema, req.body));
     res.json({ booking: toAdminBooking(updated) });
   });
 
-  router.post('/bookings/:id/check-in', manage, (req, res) => {
+  router.post('/bookings/:id/check-in', manage, async (req, res) => {
     const { roomIds } = parse(checkInSchema, req.body);
-    res.json({ booking: toAdminBooking(bookings.checkIn(idParam(req.params.id), roomIds)) });
+    res.json({ booking: toAdminBooking(await bookings.checkIn(idParam(req.params.id), roomIds)) });
   });
 
-  router.post('/bookings/:id/check-out', manage, (req, res) => {
-    res.json({ booking: toAdminBooking(bookings.checkOut(idParam(req.params.id), res.locals.staff?.id ?? null)) });
+  router.post('/bookings/:id/check-out', manage, async (req, res) => {
+    const booking = await bookings.checkOut(idParam(req.params.id), res.locals.staff?.id ?? null);
+    res.json({ booking: toAdminBooking(booking) });
   });
 
   // Free rooms per type for given dates, for the walk-in form.
-  router.get('/availability', manage, (req, res) => {
+  router.get('/availability', manage, async (req, res) => {
     const { checkIn, checkOut } = parse(staySchema, req.query);
-    const roomTypes = db
-      .prepare<[], RoomTypeRow>('SELECT * FROM room_types WHERE active = 1 ORDER BY price_per_night')
-      .all()
-      .map((r): RoomAvailability => ({
+    const types = await db.query<RoomTypeRow>('SELECT * FROM room_types WHERE active ORDER BY price_per_night');
+    const roomTypes = await Promise.all(
+      types.map(async (r): Promise<RoomAvailability> => ({
         id: r.id,
         name: r.name,
         pricePerNight: r.price_per_night,
         capacity: r.capacity,
-        available: inventory.roomsAvailable(r.id, checkIn, checkOut),
-      }));
+        available: await inventory.roomsAvailable(db, r.id, checkIn, checkOut),
+      })),
+    );
     res.json({ roomTypes });
   });
 

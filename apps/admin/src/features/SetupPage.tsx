@@ -62,7 +62,7 @@ function RoomTypesTable({ onEdit }: { onEdit: (type: AdminRoomType) => void }) {
   if (roomTypes.isPending) return <Skeleton className="h-48" />;
   if (roomTypes.error) return <Alert tone="error">{roomTypes.error.message}</Alert>;
   return (
-    <div className="-mx-6 overflow-x-auto">
+    <div className="-mx-6 relative overflow-x-auto">
       <table className="w-full min-w-[720px] text-left text-sm">
         <thead className="border-b border-ink/5 text-xs tracking-[0.1em] text-muted uppercase">
           <tr>
@@ -125,7 +125,7 @@ function RoomsTable({ onEdit }: { onEdit: (room: Room) => void }) {
   if (rooms.isPending) return <Skeleton className="h-48" />;
   if (rooms.error) return <Alert tone="error">{rooms.error.message}</Alert>;
   return (
-    <div className="-mx-6 overflow-x-auto">
+    <div className="-mx-6 relative overflow-x-auto">
       <table className="w-full min-w-[560px] text-left text-sm">
         <thead className="border-b border-ink/5 text-xs tracking-[0.1em] text-muted uppercase">
           <tr>

@@ -59,21 +59,117 @@ export const MAX_GUESTS_PER_BOOKING = 40;
 /** Statuses the front desk can set by hand. Check-in and check-out have their own actions. */
 export const MANUAL_STATUSES = ['confirmed', 'cancelled'] as const satisfies readonly BookingStatus[];
 
+// ---------- departments ----------
+
+export const DEPARTMENTS = ['reception', 'store', 'bar', 'restaurant'] as const;
+export type Department = (typeof DEPARTMENTS)[number];
+
+export const DEPARTMENT_LABELS: Record<Department, string> = {
+  reception: 'Reception',
+  store: 'Store',
+  bar: 'Bar',
+  restaurant: 'Restaurant',
+};
+
+/** Where stock is kept. Purchases arrive in the store and are issued to the bar or restaurant. */
+export const STOCK_LOCATIONS = ['store', 'bar', 'restaurant'] as const;
+export type StockLocation = (typeof STOCK_LOCATIONS)[number];
+
+/** Departments that sell items over the counter. */
+export const SALES_DEPARTMENTS = ['bar', 'restaurant'] as const satisfies readonly Department[];
+export type SalesDepartment = (typeof SALES_DEPARTMENTS)[number];
+
+/** Departments that take money and hand it in (remit) to accounts. */
+export const REMITTING_DEPARTMENTS = ['reception', 'bar', 'restaurant'] as const satisfies readonly Department[];
+export type RemittingDepartment = (typeof REMITTING_DEPARTMENTS)[number];
+
+// ---------- stock ----------
+
+export const MOVEMENT_KINDS = ['purchase', 'issue', 'sale', 'adjustment'] as const;
+export type MovementKind = (typeof MOVEMENT_KINDS)[number];
+
+export const MOVEMENT_LABELS: Record<MovementKind, string> = {
+  purchase: 'Bought in',
+  issue: 'Issued',
+  sale: 'Sold',
+  adjustment: 'Adjusted',
+};
+
+export const STOCK_STATUSES = ['ok', 'low', 'out'] as const;
+export type StockStatus = (typeof STOCK_STATUSES)[number];
+
+export const STOCK_STATUS_LABELS: Record<StockStatus, string> = {
+  ok: 'In stock',
+  low: 'Running low',
+  out: 'Finished',
+};
+
+// ---------- money handed in ----------
+
+export const REMITTANCE_METHODS = ['cash', 'pos', 'transfer'] as const;
+export type RemittanceMethod = (typeof REMITTANCE_METHODS)[number];
+
+export const REMITTANCE_METHOD_LABELS: Record<RemittanceMethod, string> = {
+  cash: 'Cash',
+  pos: 'POS',
+  transfer: 'Bank transfer',
+};
+
+export const REMITTANCE_STATUSES = ['pending', 'confirmed', 'disputed'] as const;
+export type RemittanceStatus = (typeof REMITTANCE_STATUSES)[number];
+
+export const REMITTANCE_STATUS_LABELS: Record<RemittanceStatus, string> = {
+  pending: 'Awaiting check',
+  confirmed: 'Confirmed',
+  disputed: 'Queried',
+};
+
+export const FINANCE_PERIODS = ['day', 'week', 'month'] as const;
+export type FinancePeriod = (typeof FINANCE_PERIODS)[number];
+
 // ---------- staff ----------
 
-export const STAFF_ROLES = ['manager', 'reception', 'housekeeping'] as const;
+export const STAFF_ROLES = [
+  'manager',
+  'reception',
+  'housekeeping',
+  'storekeeper',
+  'purchaser',
+  'auditor',
+  'bar',
+  'restaurant',
+] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
 export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   manager: 'Manager',
   reception: 'Reception',
   housekeeping: 'Housekeeping',
+  storekeeper: 'Storekeeper',
+  purchaser: 'Purchaser',
+  auditor: 'Auditor',
+  bar: 'Bar',
+  restaurant: 'Restaurant',
 };
 
 export const STAFF_ROLE_DESCRIPTIONS: Record<StaffRole, string> = {
-  manager: 'Everything, including rates, rooms and staff accounts.',
-  reception: 'Bookings, check-in and check-out, payments and guest messages.',
+  manager: 'Everything: rooms, rates, stock, finances and staff accounts.',
+  reception: 'Bookings, check-in and check-out, payments, messages and reception remittances.',
   housekeeping: 'The room board: cleaning status and out-of-order rooms.',
+  storekeeper: 'The store: products, issuing stock to the bar and restaurant, and stock counts.',
+  purchaser: 'Buying stock into the store, and seeing what is low or finished.',
+  auditor: 'Sees stock, sales, bookings and finances, and confirms or queries remittances.',
+  bar: 'Bar sales and stock, and handing in the bar takings.',
+  restaurant: 'Restaurant sales and stock, and handing in the restaurant takings.',
+};
+
+/** The department a role works in. Staff with one can only record sales and remittances for it. */
+export const ROLE_DEPARTMENT: Partial<Record<StaffRole, Department>> = {
+  reception: 'reception',
+  storekeeper: 'store',
+  purchaser: 'store',
+  bar: 'bar',
+  restaurant: 'restaurant',
 };
 
 // ---------- rooms ----------

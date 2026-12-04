@@ -10,7 +10,14 @@ import {
   MAX_ROOMS_PER_BOOKING,
   PAYMENT_METHODS,
   PAYMENT_STATUSES,
+  FINANCE_PERIODS,
+  MOVEMENT_KINDS,
+  REMITTANCE_METHODS,
+  REMITTANCE_STATUSES,
+  REMITTING_DEPARTMENTS,
+  SALES_DEPARTMENTS,
   STAFF_ROLES,
+  STOCK_LOCATIONS,
 } from './constants.js';
 import { isIsoDate, nightsBetween } from './dates.js';
 
@@ -218,6 +225,138 @@ export const staffUpdateSchema = z
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), 'Nothing to update.');
 export type StaffUpdateRequest = z.output<typeof staffUpdateSchema>;
+
+// ---------- stock ----------
+
+const money = (message: string) =>
+  z.coerce.number({ error: message }).int(message).min(0, message).max(1_000_000_000, message);
+const units = (message = 'Enter a whole number of at least 1.') =>
+  z.coerce.number({ error: message }).int(message).min(1, message).max(1_000_000, message);
+const itemId = z.coerce.number({ error: 'Choose a product.' }).int().positive('Choose a product.');
+const note = z.string().trim().max(300, 'Please keep the note under 300 characters.').default('');
+
+export const itemSchema = z.object({
+  name: z.string({ error: 'Name is required.' }).trim().min(1, 'Name is required.').max(100),
+  category: z
+    .string()
+    .trim()
+    .max(60)
+    .default('General')
+    .transform((c) => c || 'General'),
+  unit: z.string({ error: 'Unit is required.' }).trim().min(1, 'Unit is required, e.g. bottle, crate, kg.').max(20),
+  reorderLevel: z.coerce
+    .number({ error: 'Reorder level must be a whole number.' })
+    .int('Reorder level must be a whole number.')
+    .min(0, 'Reorder level must be 0 or more.')
+    .max(1_000_000),
+  costPrice: money('Cost price must be 0 or more.'),
+  salePrice: money('Selling price must be 0 or more.'),
+  active: z.boolean().default(true),
+});
+export type ItemRequest = z.output<typeof itemSchema>;
+export type ItemRequestInput = z.input<typeof itemSchema>;
+
+export const purchaseSchema = z.object({
+  itemId,
+  quantity: units(),
+  unitCost: money('Cost must be 0 or more.'),
+  supplier: z.string().trim().max(120).default(''),
+  note,
+  businessDate: isoDate().optional(),
+});
+export type PurchaseRequest = z.output<typeof purchaseSchema>;
+export type PurchaseRequestInput = z.input<typeof purchaseSchema>;
+
+export const issueSchema = z.object({
+  itemId,
+  quantity: units(),
+  to: z.enum(['bar', 'restaurant'], { error: 'Choose where the stock is going.' }),
+  note,
+});
+export type IssueRequest = z.output<typeof issueSchema>;
+export type IssueRequestInput = z.input<typeof issueSchema>;
+
+export const adjustmentSchema = z.object({
+  itemId,
+  location: z.enum(STOCK_LOCATIONS, { error: 'Choose a location.' }),
+  /** Negative: stock lost (breakage, waste, count short). Positive: stock found. */
+  quantity: z.coerce
+    .number({ error: 'Enter how many units, e.g. -2 for two broken.' })
+    .int('Enter a whole number.')
+    .min(-1_000_000)
+    .max(1_000_000)
+    .refine((n) => n !== 0, 'The change cannot be 0.'),
+  reason: z.string({ error: 'Say why.' }).trim().min(3, 'Say why, e.g. "2 bottles broken".').max(300),
+});
+export type AdjustmentRequest = z.output<typeof adjustmentSchema>;
+export type AdjustmentRequestInput = z.input<typeof adjustmentSchema>;
+
+export const movementsQuerySchema = z.object({
+  itemId: z.coerce.number().int().positive().optional(),
+  kind: z.enum(MOVEMENT_KINDS).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+});
+export type MovementsQuery = z.input<typeof movementsQuerySchema>;
+
+// ---------- sales and remittances ----------
+
+export const saleSchema = z
+  .object({
+    department: z.enum(SALES_DEPARTMENTS, { error: 'Choose the bar or restaurant.' }),
+    businessDate: isoDate().optional(),
+    /** A product from stock (its stock goes down), or leave empty and describe the sale (e.g. a meal). */
+    itemId: z.coerce.number().int().positive().optional(),
+    description: z.string().trim().max(120).default(''),
+    quantity: units('Quantity must be at least 1.'),
+    unitPrice: money('Price must be 0 or more.'),
+  })
+  .refine((v) => v.itemId !== undefined || v.description.length > 0, {
+    message: 'Choose a product, or describe what was sold.',
+    path: ['description'],
+  });
+export type SaleRequest = z.output<typeof saleSchema>;
+export type SaleRequestInput = z.input<typeof saleSchema>;
+
+export const salesQuerySchema = z.object({
+  department: z.enum(SALES_DEPARTMENTS).optional(),
+  from: isoDate().optional(),
+  to: isoDate().optional(),
+});
+export type SalesQuery = z.input<typeof salesQuerySchema>;
+
+export const remittanceSchema = z.object({
+  department: z.enum(REMITTING_DEPARTMENTS, { error: 'Choose a department.' }),
+  businessDate: isoDate('Choose the day the money is for.'),
+  amount: z.coerce
+    .number({ error: 'Enter the amount handed in.' })
+    .int('Enter a whole amount.')
+    .min(1, 'Enter the amount handed in.')
+    .max(10_000_000_000),
+  method: z.enum(REMITTANCE_METHODS, { error: 'Choose how it was paid in.' }),
+  note,
+});
+export type RemittanceRequest = z.output<typeof remittanceSchema>;
+export type RemittanceRequestInput = z.input<typeof remittanceSchema>;
+
+export const remittancesQuerySchema = z.object({
+  department: z.enum(REMITTING_DEPARTMENTS).optional(),
+  status: z.enum(REMITTANCE_STATUSES).optional(),
+});
+export type RemittancesQuery = z.input<typeof remittancesQuerySchema>;
+
+export const remittanceReviewSchema = z.object({
+  status: z.enum(['confirmed', 'disputed'], { error: 'Confirm or query it.' }),
+  reviewNote: note,
+});
+export type RemittanceReview = z.output<typeof remittanceReviewSchema>;
+export type RemittanceReviewInput = z.input<typeof remittanceReviewSchema>;
+
+export const financeQuerySchema = z.object({
+  period: z.enum(FINANCE_PERIODS).default('day'),
+  /** The last day to include (default: today). */
+  end: isoDate().optional(),
+});
+export type FinanceQuery = z.input<typeof financeQuerySchema>;
 
 export const messageUpdateSchema = z.object({ isRead: z.boolean() });
 

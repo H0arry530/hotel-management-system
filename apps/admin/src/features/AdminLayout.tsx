@@ -3,6 +3,10 @@ import {
   BedDouble,
   BrushCleaning,
   CalendarDays,
+  ChartColumn,
+  HandCoins,
+  Package,
+  ShoppingCart,
   LayoutDashboard,
   LogOut,
   Mail,
@@ -65,7 +69,8 @@ function useLogoutOnExpiredSession() {
 function AdminShell({ staff }: { staff: SessionStaff }) {
   const config = useSiteConfig();
   const stats = useStats(can(staff.role, 'dashboard.view'));
-  const rooms = useRooms();
+  // Only fetch what this role may see (the badge counts come from these).
+  const rooms = useRooms(can(staff.role, 'rooms.view'));
   const logout = useLogout();
   const toClean = rooms.data?.rooms.filter((r) => r.active && r.housekeeping === 'dirty').length ?? 0;
   const unread = stats.data?.unreadMessages ?? 0;
@@ -83,6 +88,17 @@ function AdminShell({ staff }: { staff: SessionStaff }) {
         badge: toClean,
         badgeLabel: 'to clean',
       },
+      { to: '/inventory', label: 'Inventory', Icon: Package, permission: 'inventory.view' },
+      { to: '/sales', label: 'Sales', Icon: ShoppingCart, permission: 'sales.view' },
+      {
+        to: '/remittances',
+        label: 'Remittances',
+        Icon: HandCoins,
+        permission: 'remittances.submit',
+        badge: stats.data?.remittancesPending,
+        badgeLabel: 'awaiting check',
+      },
+      { to: '/finance', label: 'Finance', Icon: ChartColumn, permission: 'finance.view' },
       { to: '/setup', label: 'Rooms & rates', Icon: BedDouble, permission: 'rooms.manage' },
       { to: '/staff', label: 'Staff', Icon: Users, permission: 'staff.manage' },
       {
@@ -94,7 +110,12 @@ function AdminShell({ staff }: { staff: SessionStaff }) {
         badgeLabel: 'unread',
       },
     ] satisfies NavItem[]
-  ).filter((item) => can(staff.role, item.permission));
+  ).filter(
+    (item) =>
+      can(staff.role, item.permission) ||
+      // Reviewers see remittances even though they don't hand any in.
+      (item.to === '/remittances' && can(staff.role, 'remittances.review')),
+  );
 
   const actions = (compact: boolean) => (
     <>
@@ -116,7 +137,7 @@ function AdminShell({ staff }: { staff: SessionStaff }) {
           </div>
           <div className="flex gap-2 lg:hidden">{actions(true)}</div>
         </div>
-        <nav aria-label="Staff" className="overflow-x-auto px-3 pb-3 lg:flex-1 lg:px-4">
+        <nav aria-label="Staff" className="relative overflow-x-auto px-3 pb-3 lg:flex-1 lg:px-4">
           <ul className="flex gap-1 lg:flex-col">
             {items.map((item) => (
               <li key={item.to}>

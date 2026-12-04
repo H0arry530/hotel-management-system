@@ -1,5 +1,8 @@
 // Database rows -> API response shapes.
 import type {
+  Remittance,
+  Sale,
+  StockMovement,
   AdminBooking,
   AssignedRoom,
   ContactMessage,
@@ -17,14 +20,12 @@ import {
   type RoomTypeWithCount,
   type StaffRow,
 } from './db.js';
+import type { RemittanceWithNames } from './money.js';
+import type { MovementWithNames, SaleWithNames } from './stock.js';
 
-export function parseAmenities(json: string): string[] {
-  try {
-    const value: unknown = JSON.parse(json);
-    return Array.isArray(value) ? value.filter((a): a is string => typeof a === 'string') : [];
-  } catch {
-    return [];
-  }
+/** Amenities from the database (a JSON array), keeping only strings. */
+export function parseAmenities(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((a): a is string => typeof a === 'string') : [];
 }
 
 export function toRoomType(r: RoomTypeWithCount): RoomType {
@@ -37,7 +38,7 @@ export function toRoomType(r: RoomTypeWithCount): RoomType {
     totalRooms: r.total_rooms,
     imageUrl: r.image_url,
     amenities: parseAmenities(r.amenities),
-    active: r.active === 1,
+    active: r.active,
   };
 }
 
@@ -99,7 +100,7 @@ export function toMessage(m: MessageRow): ContactMessage {
     email: m.email,
     phone: m.phone,
     message: m.message,
-    isRead: m.is_read === 1,
+    isRead: m.is_read,
     createdAt: toIso(m.created_at),
   };
 }
@@ -130,7 +131,7 @@ export function toRoom(r: RoomBoardRow): Room {
     floor: r.floor,
     roomTypeId: r.room_type_id,
     roomTypeName: r.room_type_name,
-    active: r.active === 1,
+    active: r.active,
     housekeeping: r.housekeeping,
     housekeepingNote: r.housekeeping_note,
     housekeepingUpdatedAt: r.housekeeping_updated_at ? toIso(r.housekeeping_updated_at) : null,
@@ -145,8 +146,60 @@ export function toStaffMember(s: StaffRow): StaffMember {
     name: s.name,
     email: s.email,
     role: s.role,
-    active: s.active === 1,
+    active: s.active,
     createdAt: toIso(s.created_at),
     lastLoginAt: s.last_login_at ? toIso(s.last_login_at) : null,
+  };
+}
+
+export function toMovement(m: MovementWithNames): StockMovement {
+  return {
+    id: m.id,
+    itemId: m.item_id,
+    itemName: m.item_name,
+    unit: m.item_unit,
+    kind: m.kind,
+    from: m.from_location,
+    to: m.to_location,
+    quantity: m.quantity,
+    unitCost: m.unit_cost,
+    unitPrice: m.unit_price,
+    supplier: m.supplier,
+    note: m.note,
+    businessDate: m.business_date,
+    createdBy: m.created_by_name,
+    createdAt: toIso(m.created_at),
+  };
+}
+
+export function toSale(s: SaleWithNames): Sale {
+  return {
+    id: s.id,
+    department: s.department,
+    businessDate: s.business_date,
+    itemId: s.item_id,
+    description: s.description,
+    quantity: s.quantity,
+    unitPrice: s.unit_price,
+    total: s.total,
+    recordedBy: s.recorded_by_name,
+    createdAt: toIso(s.created_at),
+  };
+}
+
+export function toRemittance(r: RemittanceWithNames): Remittance {
+  return {
+    id: r.id,
+    department: r.department,
+    businessDate: r.business_date,
+    amount: r.amount,
+    method: r.method,
+    note: r.note,
+    status: r.status,
+    submittedBy: r.submitted_by_name,
+    submittedAt: toIso(r.submitted_at),
+    reviewedBy: r.reviewed_by_name,
+    reviewedAt: r.reviewed_at ? toIso(r.reviewed_at) : null,
+    reviewNote: r.review_note,
   };
 }

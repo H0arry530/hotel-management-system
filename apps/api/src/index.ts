@@ -22,19 +22,20 @@ try {
 
 // When the guest site has been built, serve it too (one-server hosting). The staff app is
 // built and hosted separately (see README).
-const { app, ctx } = bootstrap(config, { staticDir: path.resolve(here, '../../web/dist') });
+const { app, ctx } = await bootstrap(config, { staticDir: path.resolve(here, '../../web/dist') });
 
 setInterval(() => {
-  const n = ctx.inventory.expireStaleHolds();
-  if (n) console.log(`Released ${n} unpaid booking hold(s).`);
+  ctx.inventory
+    .expireStaleHolds(ctx.db)
+    .then((n) => n && console.log(`Released ${n} unpaid booking hold(s).`))
+    .catch((err: unknown) => console.error('Could not release holds:', err));
 }, 60_000).unref();
 
 app.listen(config.port, () => {
   console.log(`${config.hotel.name} API is running at http://localhost:${config.port}`);
+  console.log(config.databaseUrl ? 'Database: DATABASE_URL' : `Database: embedded (${config.dataDir ?? 'in memory'})`);
   if (config.demo) {
-    console.log(
-      `DEMO MODE: sample data in memory (resets every ${config.demoResetHours}h and on restart), simulated payments, no email.`,
-    );
+    console.log(`DEMO MODE: sample data (resets every ${config.demoResetHours}h), simulated payments, no email.`);
     for (const s of config.demoStaff) console.log(`  ${s.role} login: ${s.email} / ${s.password}`);
     return;
   }

@@ -1,24 +1,26 @@
 import crypto from 'node:crypto';
 import {
   HOUSEKEEPING_LABELS,
+  nightsBetween,
   READY_STATUSES,
   STATUS_LABELS,
+  todayIn,
+  type BookingRequest,
   type BookingSource,
   type BookingStatus,
+  type BookingUpdate,
   type HousekeepingStatus,
   type PaymentMethod,
 } from '@grandhaven/shared';
-import { nightsBetween, todayIn } from '@grandhaven/shared';
-import type { BookingRequest, BookingUpdate } from '@grandhaven/shared';
 import type { Config } from './config.js';
-import { toSqlTime, type BookingWithRoom, type DB, type RoomRow, type RoomTypeRow } from './db.js';
+import type { BookingWithRoom, Db, RoomRow, RoomTypeRow } from './db.js';
 import { AppError } from './errors.js';
 import type { Inventory } from './inventory.js';
 import type { Mailer } from './mailer.js';
 import type { PaymentGateway, VerifiedPayment } from './payments.js';
 
 export interface BookingServiceDeps {
-  db: DB;
+  db: Db;
   config: Config;
   inventory: Inventory;
   mailer: Mailer;
@@ -40,16 +42,16 @@ const PAID_AT_DESK: readonly PaymentMethod[] = ['cash', 'transfer', 'pos'];
 const PS_REF_RE = /^(HB-[A-Z0-9]{8})-[0-9a-f]{6}$/;
 const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I confusion (32 chars: no modulo bias)
 
-/** Booking columns plus room type name/image and the rooms given at check-in ("id:number,..."). */
-export const BOOKING_SELECT = `SELECT b.*, r.name AS room_name, r.image_url AS room_image,
-  (SELECT group_concat(rm.id || ':' || rm.number, ',') FROM booking_rooms br JOIN rooms rm ON rm.id = br.room_id
-   WHERE br.booking_id = b.id) AS assigned_rooms`;
-
 export function newReference(): string {
   let s = '';
   for (const b of crypto.randomBytes(8)) s += REF_ALPHABET[b % REF_ALPHABET.length];
   return `HB-${s}`;
 }
+
+/** Booking columns plus room type name/image and the rooms given at check-in ("id:number,..."). */
+export const BOOKING_SELECT = `SELECT b.*, r.name AS room_name, r.image_url AS room_image,
+  (SELECT string_agg(rm.id || ':' || rm.number, ',') FROM booking_rooms br JOIN rooms rm ON rm.id = br.room_id
+   WHERE br.booking_id = b.id) AS assigned_rooms`;
 
 /** Compare phone numbers by their last 10 digits, so 0803... and +234803... match. */
 const phoneKey = (p: string) => p.replace(/\D/g, '').slice(-10);
@@ -58,23 +60,17 @@ export type BookingService = ReturnType<typeof createBookingService>;
 
 export function createBookingService({ db, config, inventory, mailer, payments, now }: BookingServiceDeps) {
   const today = () => todayIn(config.hotel.timezone, now());
-  const holdUntil = () => toSqlTime(new Date(now().getTime() + config.holdMinutes * 60_000));
-
+  const holdUntil = () => new Date(now().getTime() + config.holdMinutes * 60_000);
   const selectWithRoom = `${BOOKING_SELECT} FROM bookings b JOIN room_types r ON r.id = b.room_type_id`;
 
-  function getById(id: number): BookingWithRoom | undefined {
-    return db.prepare<[number], BookingWithRoom>(`${selectWithRoom} WHERE b.id = ?`).get(id);
-  }
+  const getById = (id: number, q: Db = db) => q.one<BookingWithRoom>(`${selectWithRoom} WHERE b.id = $1`, [id]);
 
-  function getByRef(reference: string): BookingWithRoom | undefined {
-    return db
-      .prepare<[string], BookingWithRoom>(`${selectWithRoom} WHERE b.reference = ?`)
-      .get(reference.toUpperCase().trim());
-  }
+  const getByRef = (reference: string) =>
+    db.one<BookingWithRoom>(`${selectWithRoom} WHERE b.reference = $1`, [reference.toUpperCase().trim()]);
 
   /** Mustn't-be-missing lookup, for rows we just wrote. */
-  function mustGet(id: number): BookingWithRoom {
-    const b = getById(id);
+  async function mustGet(id: number, q: Db = db): Promise<BookingWithRoom> {
+    const b = await getById(id, q);
     if (!b) throw new Error(`Booking ${id} vanished`);
     return b;
   }
@@ -84,31 +80,34 @@ export function createBookingService({ db, config, inventory, mailer, payments, 
    * (the guest retried payment, which stored a new reference, but then paid in the first one).
    * Callers still verify this exact reference with Paystack, so finding the booking proves nothing.
    */
-  function getByPaystackRef(psRef: string): BookingWithRoom | undefined {
-    const row = db.prepare<[string], { id: number }>('SELECT id FROM bookings WHERE paystack_reference = ?').get(psRef);
+  async function getByPaystackRef(psRef: string): Promise<BookingWithRoom | undefined> {
+    const row = await db.one<{ id: number }>('SELECT id FROM bookings WHERE paystack_reference = $1', [psRef]);
     if (row) return getById(row.id);
     const match = PS_REF_RE.exec(psRef);
     return match?.[1] ? getByRef(match[1]) : undefined;
   }
 
+  /** Locks a room type's row so bookings for it are made one at a time, even across servers. */
+  const lockRoomType = (q: Db, id: number) =>
+    q.one<RoomTypeRow>('SELECT * FROM room_types WHERE id = $1 FOR UPDATE', [id]);
+
   /**
    * Pay-at-hotel bookings hold rooms with no money down, so limit how many one guest
    * (by email or phone) can have open at once, and how many rooms each can take.
    */
-  function checkPayAtHotelLimits(email: string, phone: string, rooms: number) {
+  async function checkPayAtHotelLimits(q: Db, email: string, phone: string, rooms: number) {
     const { payAtHotelMaxRooms, payAtHotelMaxActive } = config.limits;
     if (rooms > payAtHotelMaxRooms) {
       throw new AppError(
         `To reserve more than ${payAtHotelMaxRooms} rooms without paying online, please pay now or contact us on WhatsApp.`,
       );
     }
-    const open = db
-      .prepare<[string], { guest_email: string; guest_phone: string }>(
-        `SELECT guest_email, guest_phone FROM bookings
-         WHERE source = 'online' AND payment_method = 'pay_at_hotel' AND payment_status = 'unpaid'
-           AND status = 'confirmed' AND check_out > ?`,
-      )
-      .all(today());
+    const open = await q.query<{ guest_email: string; guest_phone: string }>(
+      `SELECT guest_email, guest_phone FROM bookings
+       WHERE source = 'online' AND payment_method = 'pay_at_hotel' AND payment_status = 'unpaid'
+         AND status = 'confirmed' AND check_out > $1`,
+      [today()],
+    );
     const key = phoneKey(phone);
     const mine = open.filter((b) => b.guest_email === email || (key !== '' && phoneKey(b.guest_phone) === key)).length;
     if (mine >= payAtHotelMaxActive) {
@@ -120,7 +119,7 @@ export function createBookingService({ db, config, inventory, mailer, payments, 
   }
 
   /** Creates a booking, checking availability and inserting in one transaction. */
-  function create(input: BookingRequest, { source, markPaid = true }: CreateOptions): BookingWithRoom {
+  async function create(input: BookingRequest, { source, markPaid = true }: CreateOptions): Promise<BookingWithRoom> {
     const online = source === 'online';
     if (online && input.checkIn < today()) throw new AppError('Check-in date cannot be in the past.');
 
@@ -131,18 +130,17 @@ export function createBookingService({ db, config, inventory, mailer, payments, 
 
     const nights = nightsBetween(input.checkIn, input.checkOut);
 
-    const id = db.transaction(() => {
+    const id = await db.tx(async (tx) => {
+      const type = await lockRoomType(tx, input.roomTypeId);
+      if (!type || (online && !type.active)) throw new AppError('That room type is not available.', 404);
       if (online && input.paymentMethod === 'pay_at_hotel')
-        checkPayAtHotelLimits(input.email, input.phone, input.rooms);
-
-      const type = db.prepare<[number], RoomTypeRow>('SELECT * FROM room_types WHERE id = ?').get(input.roomTypeId);
-      if (!type || (online && type.active !== 1)) throw new AppError('That room type is not available.', 404);
+        await checkPayAtHotelLimits(tx, input.email, input.phone, input.rooms);
       if (input.guests > type.capacity * input.rooms) {
         throw new AppError(
           `${type.name} sleeps up to ${type.capacity} guests per room. Add another room or choose a larger room.`,
         );
       }
-      const free = inventory.roomsAvailable(type.id, input.checkIn, input.checkOut);
+      const free = await inventory.roomsAvailable(tx, type.id, input.checkIn, input.checkOut);
       if (free < input.rooms) {
         throw new AppError(
           free === 0
@@ -154,43 +152,40 @@ export function createBookingService({ db, config, inventory, mailer, payments, 
 
       const paidNow = !online && PAID_AT_DESK.includes(input.paymentMethod) && markPaid;
       const status: BookingStatus = online && input.paymentMethod === 'paystack' ? 'pending_payment' : 'confirmed';
-      const exists = db.prepare<[string]>('SELECT 1 FROM bookings WHERE reference = ?');
       let reference = newReference();
-      while (exists.get(reference)) reference = newReference();
+      while (await tx.one('SELECT 1 FROM bookings WHERE reference = $1', [reference])) reference = newReference();
 
-      return Number(
-        db
-          .prepare(
-            `INSERT INTO bookings (reference, room_type_id, guest_name, guest_email, guest_phone, check_in, check_out,
-               nights, guests, rooms, total_amount, special_requests, status, payment_status, payment_method,
-               paid_at, hold_expires_at, source)
-             VALUES (@reference, @roomTypeId, @name, @email, @phone, @checkIn, @checkOut, @nights, @guests, @rooms,
-               @total, @requests, @status, @paymentStatus, @method, @paidAt, @holdExpiresAt, @source)`,
-          )
-          .run({
-            reference,
-            roomTypeId: type.id,
-            name: input.name,
-            email: input.email,
-            phone: input.phone,
-            checkIn: input.checkIn,
-            checkOut: input.checkOut,
-            nights,
-            guests: input.guests,
-            rooms: input.rooms,
-            total: type.price_per_night * nights * input.rooms,
-            requests: input.specialRequests,
-            status,
-            paymentStatus: paidNow ? 'paid' : 'unpaid',
-            method: input.paymentMethod,
-            paidAt: paidNow ? now().toISOString() : null,
-            holdExpiresAt: status === 'pending_payment' ? holdUntil() : null,
-            source,
-          }).lastInsertRowid,
+      const row = await tx.one<{ id: number }>(
+        `INSERT INTO bookings (reference, room_type_id, guest_name, guest_email, guest_phone, check_in, check_out,
+           nights, guests, rooms, total_amount, special_requests, status, payment_status, payment_method,
+           paid_at, hold_expires_at, source)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+         RETURNING id`,
+        [
+          reference,
+          type.id,
+          input.name,
+          input.email,
+          input.phone,
+          input.checkIn,
+          input.checkOut,
+          nights,
+          input.guests,
+          input.rooms,
+          type.price_per_night * nights * input.rooms,
+          input.specialRequests,
+          status,
+          paidNow ? 'paid' : 'unpaid',
+          input.paymentMethod,
+          paidNow ? now() : null,
+          status === 'pending_payment' ? holdUntil() : null,
+          source,
+        ],
       );
-    })();
+      return row!.id;
+    });
 
-    const booking = mustGet(id);
+    const booking = await mustGet(id);
     if (booking.status === 'confirmed' && online) void mailer.bookingConfirmed(booking);
     return booking;
   }
@@ -198,10 +193,7 @@ export function createBookingService({ db, config, inventory, mailer, payments, 
   /** Opens a payment page for an unpaid booking. Returns where to send the guest. */
   async function startPayment(b: BookingWithRoom): Promise<string> {
     const psRef = `${b.reference}-${crypto.randomBytes(3).toString('hex')}`;
-    db.prepare(`UPDATE bookings SET paystack_reference = ?, updated_at = datetime('now') WHERE id = ?`).run(
-      psRef,
-      b.id,
-    );
+    await db.run('UPDATE bookings SET paystack_reference = $1, updated_at = now() WHERE id = $2', [psRef, b.id]);
     const { authorizationUrl } = await payments.initialize({
       email: b.guest_email,
       amount: b.total_amount,
@@ -220,22 +212,27 @@ export function createBookingService({ db, config, inventory, mailer, payments, 
 
   /** Lets a guest try paying again; renews the hold if the room is still free. */
   async function retryPayment(booking: BookingWithRoom): Promise<string> {
-    const b = mustGet(booking.id); // the caller's copy may be stale
-    if (b.payment_status === 'paid') throw new AppError('This booking is already paid.');
-    if (b.status === 'cancelled' || b.status === 'expired' || b.status === 'checked_out') {
-      throw new AppError('This booking is no longer active. Please make a new booking.');
-    }
-    if (b.status === 'pending_payment') {
+    const taken = await db.tx(async (tx) => {
+      const b = await mustGet(booking.id, tx); // the caller's copy may be stale
+      if (b.payment_status === 'paid') throw new AppError('This booking is already paid.');
+      if (b.status === 'cancelled' || b.status === 'expired' || b.status === 'checked_out') {
+        throw new AppError('This booking is no longer active. Please make a new booking.');
+      }
+      if (b.status !== 'pending_payment') return false;
+      await lockRoomType(tx, b.room_type_id);
       if (
         !inventory.holdsInventory(b) &&
-        inventory.roomsAvailable(b.room_type_id, b.check_in, b.check_out, b.id) < b.rooms
+        (await inventory.roomsAvailable(tx, b.room_type_id, b.check_in, b.check_out, b.id)) < b.rooms
       ) {
-        db.prepare(`UPDATE bookings SET status = 'expired', updated_at = datetime('now') WHERE id = ?`).run(b.id);
-        throw new AppError('Sorry, the room was taken while payment was pending. Please book again.', 409);
+        // Saved (not rolled back): the hold is over for good.
+        await tx.run(`UPDATE bookings SET status = 'expired', updated_at = now() WHERE id = $1`, [b.id]);
+        return true;
       }
-      db.prepare('UPDATE bookings SET hold_expires_at = ? WHERE id = ?').run(holdUntil(), b.id);
-    }
-    return startPayment(mustGet(b.id));
+      await tx.run('UPDATE bookings SET hold_expires_at = $1 WHERE id = $2', [holdUntil(), b.id]);
+      return false;
+    });
+    if (taken) throw new AppError('Sorry, the room was taken while payment was pending. Please book again.', 409);
+    return startPayment(await mustGet(booking.id));
   }
 
   /**
@@ -245,13 +242,14 @@ export function createBookingService({ db, config, inventory, mailer, payments, 
    * are re-checked first. When they were taken in the meantime, the payment is recorded but the
    * booking is NOT confirmed, and the guest and hotel are emailed so it can be refunded or rebooked.
    */
-  function applyPayment(booking: BookingWithRoom, payment: VerifiedPayment): BookingWithRoom {
+  async function applyPayment(booking: BookingWithRoom, payment: VerifiedPayment): Promise<BookingWithRoom> {
     if (payment.status !== 'success') throw new AppError('Payment was not successful.', 402);
     if (payment.currency !== config.hotel.currency) throw new AppError('Payment currency mismatch.');
     if (payment.amount < booking.total_amount) throw new AppError('Amount paid is less than the booking total.');
 
-    const outcome = db.transaction((): 'confirmed' | 'needs_attention' | 'paid_only' | null => {
-      const b = mustGet(booking.id); // fresh copy inside the transaction
+    const outcome = await db.tx(async (tx): Promise<'confirmed' | 'needs_attention' | 'paid_only' | null> => {
+      await lockRoomType(tx, booking.room_type_id);
+      const b = await mustGet(booking.id, tx); // fresh copy inside the transaction
       if (b.payment_status === 'paid') return null;
 
       let status: BookingStatus = b.status === 'pending_payment' ? 'confirmed' : b.status;
@@ -260,7 +258,7 @@ export function createBookingService({ db, config, inventory, mailer, payments, 
       const late = ['pending_payment', 'expired', 'cancelled'].includes(b.status) && !inventory.holdsInventory(b);
       if (late) {
         const was = b.status === 'pending_payment' ? 'past its payment hold' : b.status;
-        if (inventory.roomsAvailable(b.room_type_id, b.check_in, b.check_out, b.id) >= b.rooms) {
+        if ((await inventory.roomsAvailable(tx, b.room_type_id, b.check_in, b.check_out, b.id)) >= b.rooms) {
           status = 'confirmed';
           note = `Payment arrived after the booking was ${was}; rooms were still free, so it was confirmed.`;
         } else {
@@ -272,76 +270,69 @@ export function createBookingService({ db, config, inventory, mailer, payments, 
         kind = 'paid_only'; // e.g. checked out: just record the payment
       }
 
-      db.prepare(
-        `UPDATE bookings SET payment_status = 'paid', paid_at = ?, status = ?, hold_expires_at = NULL,
-           admin_notes = TRIM(admin_notes || ' ' || ?), updated_at = datetime('now')
-         WHERE id = ?`,
-      ).run(payment.paidAt ?? now().toISOString(), status, note, b.id);
+      await tx.run(
+        `UPDATE bookings SET payment_status = 'paid', paid_at = $1, status = $2, hold_expires_at = NULL,
+           admin_notes = TRIM(admin_notes || ' ' || $3), updated_at = now()
+         WHERE id = $4`,
+        [payment.paidAt ? new Date(payment.paidAt) : now(), status, note, b.id],
+      );
       return kind;
-    })();
+    });
 
-    const updated = mustGet(booking.id);
+    const updated = await mustGet(booking.id);
     if (outcome === 'confirmed') void mailer.bookingConfirmed(updated);
     if (outcome === 'needs_attention') void mailer.paymentNeedsAttention(updated);
     return updated;
   }
 
   /** Front-desk changes to a booking's status, payment and notes. */
-  function update(id: number, patch: BookingUpdate): BookingWithRoom {
-    const b = getById(id);
-    if (!b) throw new AppError('Booking not found.', 404);
+  async function update(id: number, patch: BookingUpdate): Promise<BookingWithRoom> {
     const { status, paymentStatus, paymentMethod, adminNotes } = patch;
+    await db.tx(async (tx) => {
+      const found = await getById(id, tx);
+      if (!found) throw new AppError('Booking not found.', 404);
+      await lockRoomType(tx, found.room_type_id);
+      const b = await mustGet(id, tx);
 
-    // Statuses set by hand are only "confirmed" and "cancelled" (see bookingUpdateSchema).
-    // "Awaiting payment" only comes from online checkout, which sets a hold expiry.
-    // Checked-in and finished stays only move on through check-out.
-    if (status && status !== b.status && (b.status === 'checked_in' || b.status === 'checked_out')) {
-      throw new AppError(
-        b.status === 'checked_in'
-          ? 'This guest is checked in. Check them out instead.'
-          : 'This stay has finished, so its status can no longer change.',
-        409,
-      );
-    }
-    // Making a booking active again (restoring a cancelled one, confirming one whose hold ran
-    // out) must not overbook.
-    if (status === 'confirmed' && !inventory.holdsInventory(b)) {
-      if (inventory.roomsAvailable(b.room_type_id, b.check_in, b.check_out, b.id) < b.rooms) {
-        throw new AppError('Not enough rooms free for these dates to restore this booking.', 409);
+      // Statuses set by hand are only "confirmed" and "cancelled" (see bookingUpdateSchema).
+      // "Awaiting payment" only comes from online checkout, which sets a hold expiry.
+      // Checked-in and finished stays only move on through check-out.
+      if (status && status !== b.status && (b.status === 'checked_in' || b.status === 'checked_out')) {
+        throw new AppError(
+          b.status === 'checked_in'
+            ? 'This guest is checked in. Check them out instead.'
+            : 'This stay has finished, so its status can no longer change.',
+          409,
+        );
       }
-    }
+      // Making a booking active again (restoring a cancelled one, confirming one whose hold ran
+      // out) must not overbook.
+      if (status === 'confirmed' && !inventory.holdsInventory(b)) {
+        if ((await inventory.roomsAvailable(tx, b.room_type_id, b.check_in, b.check_out, b.id)) < b.rooms) {
+          throw new AppError('Not enough rooms free for these dates to restore this booking.', 409);
+        }
+      }
 
-    db.prepare(
-      `UPDATE bookings SET
-         status = COALESCE(@status, status),
-         payment_status = COALESCE(@paymentStatus, payment_status),
-         payment_method = COALESCE(@paymentMethod, payment_method),
-         paid_at = CASE WHEN @paymentStatus = 'paid' AND paid_at IS NULL THEN @now ELSE paid_at END,
-         hold_expires_at = CASE WHEN COALESCE(@status, status) != 'pending_payment' THEN NULL ELSE hold_expires_at END,
-         admin_notes = COALESCE(@adminNotes, admin_notes),
-         updated_at = datetime('now')
-       WHERE id = @id`,
-    ).run({
-      id,
-      status: status ?? null,
-      paymentStatus: paymentStatus ?? null,
-      paymentMethod: paymentMethod ?? null,
-      adminNotes: adminNotes ?? null,
-      now: now().toISOString(),
+      await tx.run(
+        `UPDATE bookings SET
+           status = COALESCE($2, status),
+           payment_status = COALESCE($3, payment_status),
+           payment_method = COALESCE($4, payment_method),
+           paid_at = CASE WHEN $3 = 'paid' AND paid_at IS NULL THEN $6 ELSE paid_at END,
+           hold_expires_at = CASE WHEN COALESCE($2, status) <> 'pending_payment' THEN NULL ELSE hold_expires_at END,
+           admin_notes = COALESCE($5, admin_notes),
+           updated_at = now()
+         WHERE id = $1`,
+        [id, status ?? null, paymentStatus ?? null, paymentMethod ?? null, adminNotes ?? null, now()],
+      );
     });
     return mustGet(id);
   }
 
-  const roomById = db.prepare<[number], RoomRow>('SELECT * FROM rooms WHERE id = ?');
-  const occupiedBy = db.prepare<[number], { reference: string }>(
-    `SELECT b.reference FROM booking_rooms br JOIN bookings b ON b.id = br.booking_id
-     WHERE br.room_id = ? AND b.status = 'checked_in'`,
-  );
-
   /** Checks a guest in, giving them specific rooms of the booked type that are ready and empty. */
-  function checkIn(id: number, roomIds: number[]): BookingWithRoom {
-    db.transaction(() => {
-      const b = getById(id);
+  async function checkIn(id: number, roomIds: number[]): Promise<BookingWithRoom> {
+    await db.tx(async (tx) => {
+      const b = await getById(id, tx);
       if (!b) throw new AppError('Booking not found.', 404);
       if (b.status !== 'confirmed') {
         throw new AppError(
@@ -358,9 +349,11 @@ export function createBookingService({ db, config, inventory, mailer, payments, 
       if (roomIds.length !== b.rooms) {
         throw new AppError(`Choose ${b.rooms} room${b.rooms === 1 ? '' : 's'} for this booking.`);
       }
+      // Lock the rooms so two desks can't give the same room away at once.
+      const rooms = await tx.query<RoomRow>('SELECT * FROM rooms WHERE id = ANY($1::int[]) FOR UPDATE', [roomIds]);
       for (const roomId of roomIds) {
-        const room = roomById.get(roomId);
-        if (!room || room.active !== 1) throw new AppError('That room is not available.', 404);
+        const room = rooms.find((r) => r.id === roomId);
+        if (!room || !room.active) throw new AppError('That room is not available.', 404);
         if (room.room_type_id !== b.room_type_id) throw new AppError(`Room ${room.number} is not a ${b.room_name}.`);
         if (!(READY_STATUSES as readonly HousekeepingStatus[]).includes(room.housekeeping)) {
           throw new AppError(
@@ -368,40 +361,48 @@ export function createBookingService({ db, config, inventory, mailer, payments, 
             409,
           );
         }
-        const occupant = occupiedBy.get(roomId);
+        const occupant = await tx.one<{ reference: string }>(
+          `SELECT b.reference FROM booking_rooms br JOIN bookings b ON b.id = br.booking_id
+           WHERE br.room_id = $1 AND b.status = 'checked_in'`,
+          [roomId],
+        );
         if (occupant) throw new AppError(`Room ${room.number} already has a guest in it (${occupant.reference}).`, 409);
       }
-      const assign = db.prepare('INSERT INTO booking_rooms (booking_id, room_id) VALUES (?, ?)');
-      db.prepare('DELETE FROM booking_rooms WHERE booking_id = ?').run(id);
-      for (const roomId of roomIds) assign.run(id, roomId);
-      db.prepare(
-        `UPDATE bookings SET status = 'checked_in', checked_in_at = ?, updated_at = datetime('now') WHERE id = ?`,
-      ).run(toSqlTime(now()), id);
-    })();
+      await tx.run('DELETE FROM booking_rooms WHERE booking_id = $1', [id]);
+      for (const roomId of roomIds) {
+        await tx.run('INSERT INTO booking_rooms (booking_id, room_id) VALUES ($1, $2)', [id, roomId]);
+      }
+      await tx.run(`UPDATE bookings SET status = 'checked_in', checked_in_at = $1, updated_at = now() WHERE id = $2`, [
+        now(),
+        id,
+      ]);
+    });
     return mustGet(id);
   }
 
   /** Checks a guest out. Their rooms are marked as needing cleaning. */
-  function checkOut(id: number, staffId: number | null = null): BookingWithRoom {
-    db.transaction(() => {
-      const b = getById(id);
+  async function checkOut(id: number, staffId: number | null = null): Promise<BookingWithRoom> {
+    await db.tx(async (tx) => {
+      const b = await getById(id, tx);
       if (!b) throw new AppError('Booking not found.', 404);
       if (b.status !== 'checked_in') throw new AppError('Only guests who are checked in can be checked out.', 409);
-      const at = toSqlTime(now());
-      db.prepare(
-        `UPDATE bookings SET status = 'checked_out', checked_out_at = ?, updated_at = datetime('now') WHERE id = ?`,
-      ).run(at, id);
-      db.prepare(
+      const at = now();
+      await tx.run(
+        `UPDATE bookings SET status = 'checked_out', checked_out_at = $1, updated_at = now() WHERE id = $2`,
+        [at, id],
+      );
+      await tx.run(
         `UPDATE rooms SET housekeeping = 'dirty', housekeeping_note = 'Guest checked out',
-           housekeeping_updated_at = ?, housekeeping_updated_by = ?
-         WHERE id IN (SELECT room_id FROM booking_rooms WHERE booking_id = ?) AND housekeeping != 'out_of_order'`,
-      ).run(at, staffId, id);
-    })();
+           housekeeping_updated_at = $1, housekeeping_updated_by = $2
+         WHERE id IN (SELECT room_id FROM booking_rooms WHERE booking_id = $3) AND housekeeping <> 'out_of_order'`,
+        [at, staffId, id],
+      );
+    });
     return mustGet(id);
   }
 
   return {
-    getById,
+    getById: (id: number) => getById(id),
     getByRef,
     getByPaystackRef,
     create,

@@ -2,10 +2,14 @@ import type { RouteObject } from 'react-router';
 import AdminLayout from './features/AdminLayout';
 import BookingsPage from './features/BookingsPage';
 import DashboardPage from './features/DashboardPage';
+import FinancePage from './features/FinancePage';
+import InventoryPage from './features/InventoryPage';
 import MessagesPage from './features/MessagesPage';
 import NewBookingPage from './features/NewBookingPage';
+import RemittancesPage from './features/RemittancesPage';
 import { HomeRedirect, RequirePermission } from './features/RequirePermission';
 import RoomBoardPage from './features/RoomBoardPage';
+import SalesPage from './features/SalesPage';
 import SetupPage from './features/SetupPage';
 import StaffPage from './features/StaffPage';
 import { NotFoundPage } from './NotFoundPage';
@@ -47,6 +51,38 @@ export const routes: RouteObject[] = [
         element: (
           <RequirePermission permission="rooms.manage">
             <SetupPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'inventory',
+        element: (
+          <RequirePermission permission="inventory.view">
+            <InventoryPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'sales',
+        element: (
+          <RequirePermission permission="sales.view">
+            <SalesPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'remittances',
+        element: (
+          <RequirePermission permission={['remittances.submit', 'remittances.review']}>
+            <RemittancesPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'finance',
+        element: (
+          <RequirePermission permission="finance.view">
+            <FinancePage />
           </RequirePermission>
         ),
       },

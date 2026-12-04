@@ -53,6 +53,14 @@ if (app === 'web') {
   const { bundleApi } = await import(path.join(repo, 'apps/api/scripts/bundle.mjs'));
   const fn = path.join(out, 'functions', 'api.func');
   await bundleApi('vercel.ts', path.join(fn, 'index.mjs'));
+  // The embedded Postgres, used when DATABASE_URL is not set (demo without Neon). Only its
+  // runtime files: no extension archives, type definitions or source maps.
+  const pglite = path.join(repo, 'node_modules/@electric-sql/pglite');
+  const target = path.join(fn, 'node_modules/@electric-sql/pglite');
+  fs.cpSync(pglite, target, {
+    recursive: true,
+    filter: (src) => !/\.(tar\.gz|d\.ts|d\.cts|map)$/.test(src) && !src.includes(`${path.sep}src${path.sep}`),
+  });
   fs.writeFileSync(
     path.join(fn, '.vc-config.json'),
     JSON.stringify(

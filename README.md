@@ -9,13 +9,22 @@ A hotel website and a separate staff app, sharing one API:
 - **Staff app** (its own site, hidden from guests and search engines): each staff member has their own login and a role.
   - **Front desk**: occupancy, arrivals and departures, check-in to specific room numbers, check-out, payments (cash, POS or transfer), cancellations, walk-in and phone bookings, and contact messages.
   - **Room board**: every room's cleaning status (clean, inspected, needs cleaning, out of order) and who is staying in it. Rooms are marked for cleaning at check-out, and out-of-order rooms come off sale.
+  - **Inventory**: every product's units in the store, bar and restaurant, with what is left, finished and running low, and its value. Stock is **bought in** to the store, **issued** to the bar or restaurant, **sold**, or **adjusted** (breakage, waste, count corrections). Levels are summed from that history, and every line records who did it and when.
+  - **Sales**: the bar and restaurant record what they sell. Stock items come out of that department's stock; meals can be typed in.
+  - **Remittances**: each department hands in its takings, and an auditor or manager confirms or queries them. Nobody can confirm their own.
+  - **Finance**: by day, week or month and per department, what should have come in (recorded sales, desk payments) against what was handed in. Shows what is short, awaiting check or queried, plus online payments and stock purchases.
+  - **Dashboard**: occupancy, guests in house, rooms free tonight, arrivals and departures, stock alerts, and money handed in today.
   - **Setup** (managers): room types and rates, room numbers, and staff accounts.
 
 | Role | Can use |
 |---|---|
-| Manager | Everything, including rates, room numbers and staff accounts |
-| Reception | Dashboard, bookings, check-in/out, payments, walk-ins, room board, messages |
+| Manager | Everything |
+| Reception | Dashboard, bookings, check-in/out, payments, walk-ins, room board, messages, reception remittances |
 | Housekeeping | The room board only |
+| Storekeeper | Inventory: products, issuing stock, stock counts and write-offs |
+| Purchaser | Inventory: buying stock in, products |
+| Auditor | Read-only dashboard, bookings, room board, inventory and sales; finance; confirms or queries remittances |
+| Bar / Restaurant | Their own department's sales and remittances; inventory (read-only) |
 
 The API checks the role on every request (`packages/shared/src/permissions.ts`); the staff app uses the same table to decide what to show.
 
@@ -27,7 +36,7 @@ The API checks the role on every request (`packages/shared/src/permissions.ts`);
 | Animation | GSAP (hero intro, scroll reveals, parallax) and Motion, formerly Framer Motion (dialogs, menus, transitions) |
 | Data and forms | TanStack Query, React Hook Form, Zod |
 | Routing | React Router 8 |
-| API | Express 5, TypeScript, SQLite (Node's built-in `node:sqlite`), Nodemailer |
+| API | Express 5, TypeScript, PostgreSQL (`pg`; embedded PGlite when no server is set), Nodemailer |
 | Tests | Vitest, Testing Library, MSW, Supertest |
 | Build | Vite 8, esbuild (API bundle), npm workspaces |
 
@@ -79,8 +88,11 @@ apps/
     src/config.ts      Settings from environment variables (refuses unsafe production settings)
     src/auth.ts        Staff logins, sessions and role checks
     src/bookings.ts    Booking rules: availability, holds, payments, check-in/out
+    src/db.ts          PostgreSQL (DATABASE_URL, or embedded PGlite) and the table definitions
     src/inventory.ts   Room availability per night (sellable rooms = active, not out of order)
-    src/routes/        Public, front desk, rooms/housekeeping and staff endpoints
+    src/stock.ts       Products, stock levels from the movement history, bar/restaurant sales
+    src/money.ts       Remittances and the finance report
+    src/routes/        Public, front desk, rooms, stock, money and staff endpoints
     src/setup.ts       Seeding and the demo reset
     src/*.test.ts      API tests
 packages/
@@ -130,17 +142,19 @@ Fill in the `SMTP_*` settings to send confirmation emails to guests and booking 
 
 ## Demo on Vercel
 
-Vercel can host a **demo**, but not the real thing: its serverless functions cannot keep a database file. On Vercel the API runs in **demo mode** automatically:
+On Vercel the API runs in **demo mode** automatically:
 
-- Sample rooms, bookings, room statuses and messages live in memory. They are put back every 24 hours (`DEMO_RESET_HOURS`), whenever Vercel starts a fresh instance, or when a manager clicks **Reset demo data**. Separate instances do not share data.
+- Sample rooms, bookings, room statuses, two weeks of stock and sales, remittances (one queried) and messages are loaded. They are put back every 24 hours (`DEMO_RESET_HOURS`), or when a manager clicks **Reset demo data**.
 - Payments are always simulated and no emails are sent.
 - The staff login page offers one demo login per role (password `demo1234`). Set `ADMIN_PASSWORD` in Vercel to give them a private password instead (they are then no longer shown).
+
+**Connect a database.** Vercel runs several copies of the API, and they only share data through a database. In the guest site's Vercel project, open **Storage → Create Database → Neon (Postgres) → Connect**, which sets `DATABASE_URL`, then redeploy. Without it, each copy keeps its own in-memory data, so a booking made on the guest site may not show in the staff app.
 
 It deploys as **two Vercel projects** from the same repository:
 
 | Project | Root Directory | Serves | Environment variable |
 |---|---|---|---|
-| Guest site | `apps/web` | The guest site, and the API at `/api` | none needed |
+| Guest site | `apps/web` | The guest site, and the API at `/api` | `DATABASE_URL` (set by the Neon connection) |
 | Staff app | `apps/admin` | The staff app; `/api` is forwarded to the guest site's API | `API_ORIGIN` = the guest site's address, e.g. `https://grandhaven.vercel.app` |
 
 For each: import the repository at https://vercel.com/new, set the **Root Directory**, add the environment variable, and deploy. Each app's `vercel.json` sets the install and build commands. The build writes Vercel's deployment output directly (`scripts/vercel-output.mjs`), so what is tested locally is what runs there.
@@ -163,4 +177,4 @@ npm start
 - Set `HOTEL_TIMEZONE` if the server's clock is in a different time zone from the hotel (most cloud servers use UTC).
 - Online bookings are limited to stop fake reservations: `BOOKINGS_PER_IP_PER_HOUR`, plus `PAY_AT_HOTEL_MAX_ROOMS` and `PAY_AT_HOTEL_MAX_ACTIVE` for unpaid reservations.
 - Serve the site over HTTPS. Most hosts handle this for you.
-- The database is `data/hotel.db` (change it with `DB_PATH`). Back it up regularly.
+- Set `DATABASE_URL` to a PostgreSQL database (Neon, Supabase, or your own) and back it up regularly. Without one, the API uses an embedded database in `data/pglite` (change it with `DATA_DIR`), which suits a single server only.

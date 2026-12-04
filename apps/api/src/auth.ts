@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import type { Request, RequestHandler, Response } from 'express';
 import { can, type Permission, type SessionStaff } from '@grandhaven/shared';
 import type { Config } from './config.js';
-import { toSqlTime, type DB, type StaffRow } from './db.js';
+import type { Db, StaffRow } from './db.js';
 import { AppError } from './errors.js';
 import { DUMMY_HASH, verifyPassword } from './passwords.js';
 import { createLimiter } from './ratelimit.js';
@@ -48,18 +48,18 @@ export const toSessionStaff = (s: StaffRow): SessionStaff => ({ id: s.id, name: 
 
 export interface Auth {
   /** Checks credentials and returns the staff member. Throws 401 when wrong, 429 after too many failures. */
-  login(email: string, password: string, ip: string): StaffRow;
+  login(email: string, password: string, ip: string): Promise<StaffRow>;
   startSession(res: Response, staff: StaffRow): void;
   endSession(res: Response): void;
   /** The logged-in, still-active staff member, or null. */
-  currentStaff(req: Request): SessionStaff | null;
+  currentStaff(req: Request): Promise<SessionStaff | null>;
   /** Middleware: 401 unless logged in. Writes must be JSON, which a cross-site form cannot send (CSRF guard). */
   requireStaff: RequestHandler;
   /** Middleware: 403 unless the logged-in staff member's role has this permission. */
   allow(permission: Permission): RequestHandler;
 }
 
-export function createAuth(config: Config, db: DB, now: () => Date): Auth {
+export function createAuth(config: Config, db: Db, now: () => Date): Auth {
   const sign = (payload: string, passwordHash: string) =>
     crypto.createHmac('sha256', config.admin.sessionSecret).update(`${payload}.${passwordHash}`).digest('base64url');
   // Failed logins only, counted per address and per email, so a shared office IP or a
@@ -68,30 +68,30 @@ export function createAuth(config: Config, db: DB, now: () => Date): Auth {
   const failuresByEmail = createLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
   const secure = config.secureCookies ? '; Secure' : '';
   const byEmail = (email: string) =>
-    db.prepare<[string], StaffRow>('SELECT * FROM staff WHERE email = ?').get(email.trim().toLowerCase());
-  const byId = (id: number) => db.prepare<[number], StaffRow>('SELECT * FROM staff WHERE id = ?').get(id);
+    db.one<StaffRow>('SELECT * FROM staff WHERE email = $1', [email.trim().toLowerCase()]);
+  const byId = (id: number) => db.one<StaffRow>('SELECT * FROM staff WHERE id = $1', [id]);
 
-  function currentStaff(req: Request): SessionStaff | null {
+  async function currentStaff(req: Request): Promise<SessionStaff | null> {
     const token = readCookie(req, COOKIE);
     const [id, expires, signature] = token?.split('.') ?? [];
-    if (!id || !expires || !signature) return null;
+    if (!id || !expires || !signature || !/^\d+$/.test(id)) return null;
     if (!(Number(expires) > now().getTime())) return null;
-    const staff = byId(Number(id));
-    if (!staff || staff.active !== 1) return null;
+    const staff = await byId(Number(id));
+    if (!staff || !staff.active) return null;
     if (!safeEqual(sign(`${id}.${expires}`, staff.password_hash), signature)) return null;
     return toSessionStaff(staff);
   }
 
   return {
-    login(email, password, ip) {
+    async login(email, password, ip) {
       const key = email.trim().toLowerCase();
       if (failuresByIp.isLimited(ip) || failuresByEmail.isLimited(key)) {
         throw new AppError('Too many attempts. Try again in 15 minutes.', 429);
       }
-      const staff = byEmail(key);
+      const staff = await byEmail(key);
       // Always run the hash check, so timing does not reveal whether the email exists.
       const ok = verifyPassword(password, staff?.password_hash ?? DUMMY_HASH);
-      if (!staff || !ok || staff.active !== 1) {
+      if (!staff || !ok || !staff.active) {
         failuresByIp.hit(ip);
         failuresByEmail.hit(key);
         throw new AppError(
@@ -99,7 +99,7 @@ export function createAuth(config: Config, db: DB, now: () => Date): Auth {
           401,
         );
       }
-      db.prepare('UPDATE staff SET last_login_at = ? WHERE id = ?').run(toSqlTime(now()), staff.id);
+      await db.run('UPDATE staff SET last_login_at = $1 WHERE id = $2', [now(), staff.id]);
       return staff;
     },
     startSession(res, staff) {
@@ -114,8 +114,8 @@ export function createAuth(config: Config, db: DB, now: () => Date): Auth {
       res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure}`);
     },
     currentStaff,
-    requireStaff(req, res, next) {
-      const staff = currentStaff(req);
+    async requireStaff(req, res, next) {
+      const staff = await currentStaff(req);
       if (!staff) {
         res.status(401).json({ error: 'Please log in.' });
         return;

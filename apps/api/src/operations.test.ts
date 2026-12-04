@@ -1,14 +1,14 @@
 // Staff roles, check-in/out with room numbers, housekeeping, room setup, staff accounts, demo reset.
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { bootstrap } from './bootstrap.js';
 import { loadConfig } from './config.js';
-import { createContext } from './context.js';
-import { seedDatabase } from './setup.js';
-import { createHarness, STAFF_EMAILS, STAFF_PASSWORD } from './test/harness.js';
+import { createDemoControl } from './setup.js';
+import { appFor, createHarness, STAFF_EMAILS, STAFF_PASSWORD } from './test/harness.js';
 
 /** A confirmed booking arriving today, for `rooms` rooms of the type. */
-function arrivingToday(h: ReturnType<typeof createHarness>, roomTypeId: number, rooms = 1) {
+type Harness = Awaited<ReturnType<typeof createHarness>>;
+
+function arrivingToday(h: Harness, roomTypeId: number, rooms = 1) {
   return h.ctx.bookings.create(
     { ...h.guest(roomTypeId, { checkIn: h.day(0), checkOut: h.day(2), rooms, guests: rooms }), paymentMethod: 'cash' },
     { source: 'walk_in' },
@@ -17,7 +17,7 @@ function arrivingToday(h: ReturnType<typeof createHarness>, roomTypeId: number, 
 
 describe('staff sessions and roles', () => {
   it('logs staff in with their own accounts and reports who is logged in', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const agent = await h.staff('reception');
     const { body } = await agent.get('/api/admin/me').expect(200);
     expect(body.staff).toMatchObject({ email: STAFF_EMAILS.reception, role: 'reception', name: 'Test Reception' });
@@ -26,7 +26,7 @@ describe('staff sessions and roles', () => {
   });
 
   it('limits each role to its own work', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const housekeeping = await h.staff('housekeeping');
     await housekeeping.get('/api/admin/rooms').expect(200);
     await housekeeping.get('/api/admin/bookings').expect(403);
@@ -49,7 +49,7 @@ describe('staff sessions and roles', () => {
   });
 
   it('counts only failed logins toward the limit', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     for (let i = 0; i < 12; i++) await h.staff('reception'); // 12 good logins: never limited
     for (let i = 0; i < 10; i++) {
       await h.api().post('/api/admin/login').send({ email: STAFF_EMAILS.reception, password: 'nope' }).expect(401);
@@ -62,7 +62,7 @@ describe('staff sessions and roles', () => {
   });
 
   it('ends sessions when an account is switched off or its password changes', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const manager = await h.admin();
     const reception = await h.staff('reception');
     const { body } = await manager.get('/api/admin/staff').expect(200);
@@ -89,10 +89,10 @@ describe('staff sessions and roles', () => {
 
 describe('check-in and check-out', () => {
   it('gives the guest specific rooms, then marks them for cleaning at check-out', async () => {
-    const h = createHarness();
-    const rt = h.makeRoomType({ total: 3 });
-    const [r1, r2] = h.roomIds(rt);
-    const b = arrivingToday(h, rt, 2);
+    const h = await createHarness();
+    const rt = await h.makeRoomType({ total: 3 });
+    const [r1, r2] = await h.roomIds(rt);
+    const b = await arrivingToday(h, rt, 2);
     const desk = await h.staff('reception');
 
     const wrongCount = await desk
@@ -128,12 +128,12 @@ describe('check-in and check-out', () => {
   });
 
   it('refuses rooms that are dirty, taken, or of another type', async () => {
-    const h = createHarness();
-    const rt = h.makeRoomType({ total: 2 });
-    const other = h.makeRoomType({ total: 1 });
-    const [r1, r2] = h.roomIds(rt);
-    const first = arrivingToday(h, rt);
-    const second = arrivingToday(h, rt);
+    const h = await createHarness();
+    const rt = await h.makeRoomType({ total: 2 });
+    const other = await h.makeRoomType({ total: 1 });
+    const [r1, r2] = await h.roomIds(rt);
+    const first = await arrivingToday(h, rt);
+    const second = await arrivingToday(h, rt);
     const desk = await h.admin();
 
     await desk
@@ -148,7 +148,7 @@ describe('check-in and check-out', () => {
 
     const wrongType = await desk
       .post(`/api/admin/bookings/${second.id}/check-in`)
-      .send({ roomIds: [h.roomIds(other)[0]] })
+      .send({ roomIds: [(await h.roomIds(other))[0]] })
       .expect(400);
     expect(wrongType.body.error).toMatch(/is not a Test Room 1/);
 
@@ -166,11 +166,11 @@ describe('check-in and check-out', () => {
   });
 
   it('only checks in confirmed bookings, from the arrival day', async () => {
-    const h = createHarness();
-    const rt = h.makeRoomType({ total: 2 });
-    const [r1] = h.roomIds(rt);
-    const later = h.ctx.bookings.create({ ...h.guest(rt), paymentMethod: 'cash' }, { source: 'walk_in' });
-    const unpaid = h.ctx.bookings.create(h.guest(rt, { checkIn: h.day(0) }), { source: 'online' });
+    const h = await createHarness();
+    const rt = await h.makeRoomType({ total: 2 });
+    const [r1] = await h.roomIds(rt);
+    const later = await h.ctx.bookings.create({ ...h.guest(rt), paymentMethod: 'cash' }, { source: 'walk_in' });
+    const unpaid = await h.ctx.bookings.create(h.guest(rt, { checkIn: h.day(0) }), { source: 'online' });
     const desk = await h.admin();
     const early = await desk
       .post(`/api/admin/bookings/${later.id}/check-in`)
@@ -188,8 +188,8 @@ describe('check-in and check-out', () => {
 
 describe('housekeeping and room setup', () => {
   it('lets housekeeping update a room, recording who did it', async () => {
-    const h = createHarness();
-    const [room] = h.roomIds(h.makeRoomType());
+    const h = await createHarness();
+    const [room] = await h.roomIds(await h.makeRoomType());
     const hk = await h.staff('housekeeping');
     const { body } = await hk
       .patch(`/api/admin/rooms/${room}/housekeeping`)
@@ -204,25 +204,28 @@ describe('housekeeping and room setup', () => {
   });
 
   it('takes out-of-order rooms off sale, but not rooms that are needed or occupied', async () => {
-    const h = createHarness();
-    const rt = h.makeRoomType({ total: 2 });
-    const [r1, r2] = h.roomIds(rt);
+    const h = await createHarness();
+    const rt = await h.makeRoomType({ total: 2 });
+    const [r1, r2] = await h.roomIds(rt);
     const manager = await h.admin();
 
     await manager.patch(`/api/admin/rooms/${r2}/housekeeping`).send({ status: 'out_of_order' }).expect(200);
-    expect(h.ctx.inventory.roomsAvailable(rt, h.day(1), h.day(3))).toBe(1);
+    expect(await h.ctx.inventory.roomsAvailable(h.db, rt, h.day(1), h.day(3))).toBe(1);
     await manager.patch(`/api/admin/rooms/${r2}/housekeeping`).send({ status: 'clean' }).expect(200);
 
     // Both rooms booked on the same night: neither can go out of order.
-    h.ctx.bookings.create({ ...h.guest(rt, { rooms: 2, guests: 2 }), paymentMethod: 'cash' }, { source: 'walk_in' });
+    await h.ctx.bookings.create(
+      { ...h.guest(rt, { rooms: 2, guests: 2 }), paymentMethod: 'cash' },
+      { source: 'walk_in' },
+    );
     const needed = await manager
       .patch(`/api/admin/rooms/${r1}/housekeeping`)
       .send({ status: 'out_of_order' })
       .expect(409);
     expect(needed.body.error).toMatch(/2 rooms of this type are booked/);
 
-    const guest = arrivingToday(h, h.makeRoomType());
-    const [occupied] = h.roomIds(guest.room_type_id);
+    const guest = await arrivingToday(h, await h.makeRoomType());
+    const [occupied] = await h.roomIds(guest.room_type_id);
     await manager
       .post(`/api/admin/bookings/${guest.id}/check-in`)
       .send({ roomIds: [occupied] })
@@ -235,20 +238,23 @@ describe('housekeeping and room setup', () => {
   });
 
   it('adds and edits room numbers, keeping them unique and bookings covered', async () => {
-    const h = createHarness();
-    const rt = h.makeRoomType({ total: 1 });
+    const h = await createHarness();
+    const rt = await h.makeRoomType({ total: 1 });
     const manager = await h.admin();
     const { body } = await manager
       .post('/api/admin/rooms')
       .send({ number: 'b-12', roomTypeId: rt, floor: 2 })
       .expect(201);
     expect(body.room).toMatchObject({ number: 'B-12', floor: 2, housekeeping: 'clean', roomTypeName: 'Test Room 1' });
-    expect(h.ctx.inventory.sellableRooms(rt)).toBe(2);
+    expect(await h.ctx.inventory.sellableRooms(h.db, rt)).toBe(2);
 
     await manager.post('/api/admin/rooms').send({ number: '101', roomTypeId: rt, floor: 1 }).expect(409);
     await manager.post('/api/admin/rooms').send({ number: '1 01', roomTypeId: rt, floor: 1 }).expect(400);
 
-    h.ctx.bookings.create({ ...h.guest(rt, { rooms: 2, guests: 2 }), paymentMethod: 'cash' }, { source: 'walk_in' });
+    await h.ctx.bookings.create(
+      { ...h.guest(rt, { rooms: 2, guests: 2 }), paymentMethod: 'cash' },
+      { source: 'walk_in' },
+    );
     const off = await manager
       .put(`/api/admin/rooms/${body.room.id}`)
       .send({ number: 'B-12', roomTypeId: rt, floor: 2, active: false })
@@ -263,7 +269,7 @@ describe('housekeeping and room setup', () => {
 
 describe('staff accounts', () => {
   it('lets a manager add staff, and keeps at least one manager', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const manager = await h.admin();
     const created = await manager
       .post('/api/admin/staff')
@@ -299,7 +305,7 @@ describe('demo reset', () => {
   const demoConfig = () => loadConfig({ DEMO_MODE: 'true', HOTEL_TIMEZONE: 'Africa/Lagos' });
 
   it('puts the sample data back, keeping staff logged in', async () => {
-    const { app, ctx } = bootstrap(demoConfig());
+    const { app, ctx } = await appFor(demoConfig());
     const agent = request.agent(app);
     await agent.post('/api/admin/login').send({ email: 'demo@example.com', password: 'demo1234' }).expect(200);
     const before = (await agent.get('/api/admin/bookings').expect(200)).body.bookings.length as number;
@@ -310,25 +316,27 @@ describe('demo reset', () => {
     expect((await agent.get('/api/admin/bookings').expect(200)).body.bookings).toHaveLength(before);
     expect((await agent.get('/api/admin/room-types').expect(200)).body.roomTypes).toHaveLength(4);
     expect((await agent.get('/api/admin/messages').expect(200)).body.messages).toHaveLength(3);
-    expect(ctx.demo?.seededAt).toBeInstanceOf(Date);
+    expect(await ctx.demo?.seededAt()).toBeInstanceOf(Date);
   });
 
-  it('resets on its own once the data is older than the interval', () => {
+  it('resets on its own once the data is older than the interval, keeping the time in the database', async () => {
     let clock = new Date();
-    const ctx = createContext(demoConfig(), { now: () => clock });
-    seedDatabase(ctx);
-    ctx.db.prepare('DELETE FROM messages').run();
-    expect(ctx.demo!.resetIfDue()).toBe(false);
+    const { ctx } = await appFor(demoConfig(), { now: () => clock });
+    await ctx.db.run('DELETE FROM messages');
+    expect(await ctx.demo!.resetIfDue()).toBe(false);
     clock = new Date(clock.getTime() + 25 * 60 * 60 * 1000);
-    expect(ctx.demo!.resetIfDue()).toBe(true);
-    expect(ctx.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM messages').get()?.n).toBe(3);
+    expect(await ctx.demo!.resetIfDue()).toBe(true);
+    expect((await ctx.db.one<{ n: number }>('SELECT COUNT(*)::int AS n FROM messages'))?.n).toBe(3);
+    // A second instance sharing the database sees the fresh reset and leaves it alone.
+    const other = createDemoControl({ db: ctx.db, config: ctx.config, now: () => clock });
+    expect(await other.resetIfDue()).toBe(false);
   });
 
   it('is for managers only, and only in demo mode', async () => {
-    const reception = request.agent(bootstrap(demoConfig()).app);
+    const reception = request.agent((await appFor(demoConfig())).app);
     await reception.post('/api/admin/login').send({ email: 'reception@example.com', password: 'demo1234' }).expect(200);
     await reception.post('/api/admin/demo/reset').send({}).expect(403);
-    const h = createHarness();
+    const h = await createHarness();
     await (await h.admin()).post('/api/admin/demo/reset').send({}).expect(404);
   });
 });

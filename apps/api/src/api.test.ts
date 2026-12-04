@@ -3,7 +3,7 @@ import { createHarness, paid } from './test/harness.js';
 
 describe('public API', () => {
   it('serves site settings without the simulator by default', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const res = await h.api().get('/api/config').expect(200);
     expect(res.body).toMatchObject({
       paymentSimulator: false,
@@ -15,9 +15,9 @@ describe('public API', () => {
   });
 
   it('lists rooms with availability and the stay total', async () => {
-    const h = createHarness();
-    const rt = h.makeRoomType({ total: 2, capacity: 2, price: 20_000 });
-    h.makeRoomType({ active: false });
+    const h = await createHarness();
+    const rt = await h.makeRoomType({ total: 2, capacity: 2, price: 20_000 });
+    await h.makeRoomType({ active: false });
     const res = await h
       .api()
       .get('/api/rooms')
@@ -30,7 +30,7 @@ describe('public API', () => {
   });
 
   it('explains invalid searches', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const res = await h
       .api()
       .get('/api/rooms')
@@ -40,8 +40,8 @@ describe('public API', () => {
   });
 
   it('creates a booking and returns where to pay', async () => {
-    const h = createHarness();
-    const rt = h.makeRoomType();
+    const h = await createHarness();
+    const rt = await h.makeRoomType();
     const res = await h.api().post('/api/bookings').send(h.guest(rt)).expect(201);
     expect(res.body.booking).toMatchObject({
       status: 'pending_payment',
@@ -53,8 +53,8 @@ describe('public API', () => {
   });
 
   it('validates booking details with readable messages', async () => {
-    const h = createHarness();
-    const rt = h.makeRoomType();
+    const h = await createHarness();
+    const rt = await h.makeRoomType();
     const res = await h
       .api()
       .post('/api/bookings')
@@ -64,8 +64,12 @@ describe('public API', () => {
   });
 
   it('looks a booking up only with the matching email', async () => {
-    const h = createHarness();
-    const { body } = await h.api().post('/api/bookings').send(h.guest(h.makeRoomType())).expect(201);
+    const h = await createHarness();
+    const { body } = await h
+      .api()
+      .post('/api/bookings')
+      .send(h.guest(await h.makeRoomType()))
+      .expect(201);
     const { reference, guestEmail } = body.booking;
     await h.api().get(`/api/bookings/${reference}`).query({ email: 'someone@else.com' }).expect(404);
     const ok = await h
@@ -77,15 +81,15 @@ describe('public API', () => {
   });
 
   it('caps online bookings per IP', async () => {
-    const h = createHarness();
-    const rt = h.makeRoomType({ total: 20 });
+    const h = await createHarness();
+    const rt = await h.makeRoomType({ total: 20 });
     const statuses: number[] = [];
     for (let i = 0; i < 6; i++) statuses.push((await h.api().post('/api/bookings').send(h.guest(rt))).status);
     expect(statuses).toEqual([201, 201, 201, 201, 201, 429]);
   });
 
   it('stores contact messages', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     await h
       .api()
       .post('/api/contact')
@@ -96,7 +100,7 @@ describe('public API', () => {
   });
 
   it('answers unknown API paths and bad JSON with JSON errors', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     await h.api().get('/api/nope').expect(404, { error: 'Not found.' });
     const res = await h.api().post('/api/contact').set('Content-Type', 'application/json').send('{bad').expect(400);
     expect(res.body.error).toBe('Invalid JSON.');
@@ -104,14 +108,18 @@ describe('public API', () => {
 });
 
 describe('payments', () => {
-  async function pendingBooking(h: ReturnType<typeof createHarness>) {
-    const { body } = await h.api().post('/api/bookings').send(h.guest(h.makeRoomType())).expect(201);
-    const b = h.ctx.bookings.getByRef(body.booking.reference)!;
-    return b;
+  async function pendingBooking(h: Awaited<ReturnType<typeof createHarness>>) {
+    const { body } = await h
+      .api()
+      .post('/api/bookings')
+      .send(h.guest(await h.makeRoomType()))
+      .expect(201);
+    const b = await h.ctx.bookings.getByRef(body.booking.reference);
+    return b!;
   }
 
   it('confirms a booking paid through an older checkout (return page and webhook)', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const b = await pendingBooking(h);
     const oldRef = `${b.reference}-111111`;
     h.payments.onVerify(async (ref) => {
@@ -123,7 +131,7 @@ describe('payments', () => {
   });
 
   it('webhook: rejects bad signatures', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     await h
       .api()
       .post('/api/payments/webhook')
@@ -133,22 +141,22 @@ describe('payments', () => {
   });
 
   it('webhook: asks Paystack to retry (500) on a temporary failure, then succeeds', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const b = await pendingBooking(h);
     const event = { event: 'charge.success', data: { reference: `${b.reference}-333333` } };
     h.payments.onVerify(async () => {
       throw new Error('network down');
     });
     await h.api().post('/api/payments/webhook').set('x-paystack-signature', 'valid-signature').send(event).expect(500);
-    expect(h.ctx.bookings.getById(b.id)?.payment_status).toBe('unpaid');
+    expect((await h.ctx.bookings.getById(b.id))?.payment_status).toBe('unpaid');
 
     h.payments.onVerify(async () => paid(b.total_amount));
     await h.api().post('/api/payments/webhook').set('x-paystack-signature', 'valid-signature').send(event).expect(200);
-    expect(h.ctx.bookings.getById(b.id)?.payment_status).toBe('paid');
+    expect((await h.ctx.bookings.getById(b.id))?.payment_status).toBe('paid');
   });
 
   it('webhook: does not retry a payment that can never apply', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const b = await pendingBooking(h);
     h.payments.onVerify(async () => paid(1));
     await h
@@ -157,11 +165,11 @@ describe('payments', () => {
       .set('x-paystack-signature', 'valid-signature')
       .send({ event: 'charge.success', data: { reference: `${b.reference}-444444` } })
       .expect(200);
-    expect(h.ctx.bookings.getById(b.id)?.payment_status).toBe('unpaid');
+    expect((await h.ctx.bookings.getById(b.id))?.payment_status).toBe('unpaid');
   });
 
   it('retry: gives a new payment link for an unpaid booking', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const b = await pendingBooking(h);
     await h.api().post(`/api/bookings/${b.reference}/pay`).send({ email: 'wrong@example.com' }).expect(404);
     const res = await h.api().post(`/api/bookings/${b.reference}/pay`).send({ email: b.guest_email }).expect(200);
@@ -171,7 +179,7 @@ describe('payments', () => {
 
 describe('admin API', () => {
   it('requires login, and JSON for writes', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     await h.api().get('/api/admin/stats').expect(401);
     await h.api().post('/api/admin/login').send({ email: 'admin@test.local', password: 'wrong' }).expect(401);
     const agent = await h.admin();
@@ -180,7 +188,7 @@ describe('admin API', () => {
   });
 
   it('ignores X-Forwarded-For by default, so it cannot dodge the login limit', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     let status = 0;
     for (let i = 0; i < 11; i++) {
       status = (
@@ -195,9 +203,9 @@ describe('admin API', () => {
   });
 
   it('dashboard "occupied tonight" matches the forecast', async () => {
-    const h = createHarness();
-    const rt = h.makeRoomType({ total: 4 });
-    h.ctx.bookings.create(
+    const h = await createHarness();
+    const rt = await h.makeRoomType({ total: 4 });
+    await h.ctx.bookings.create(
       { ...h.guest(rt, { checkIn: h.day(0), checkOut: h.day(2), rooms: 2 }), paymentMethod: 'cash' },
       { source: 'walk_in' },
     );
@@ -208,10 +216,13 @@ describe('admin API', () => {
   });
 
   it('lists and filters bookings', async () => {
-    const h = createHarness();
-    const rt = h.makeRoomType({ total: 5 });
-    h.ctx.bookings.create({ ...h.guest(rt, { name: 'Ada Lovelace' }), paymentMethod: 'cash' }, { source: 'walk_in' });
-    h.ctx.bookings.create({ ...h.guest(rt), paymentMethod: 'pay_at_hotel' }, { source: 'walk_in' });
+    const h = await createHarness();
+    const rt = await h.makeRoomType({ total: 5 });
+    await h.ctx.bookings.create(
+      { ...h.guest(rt, { name: 'Ada Lovelace' }), paymentMethod: 'cash' },
+      { source: 'walk_in' },
+    );
+    await h.ctx.bookings.create({ ...h.guest(rt), paymentMethod: 'pay_at_hotel' }, { source: 'walk_in' });
     const agent = await h.admin();
     const all = await agent.get('/api/admin/bookings').expect(200);
     expect(all.body.bookings).toHaveLength(2);
@@ -222,19 +233,19 @@ describe('admin API', () => {
   });
 
   it('creates walk-in bookings', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const agent = await h.admin();
     const res = await agent
       .post('/api/admin/bookings')
-      .send(h.guest(h.makeRoomType(), { checkIn: h.day(-1), checkOut: h.day(1), paymentMethod: 'pos' }))
+      .send(h.guest(await h.makeRoomType(), { checkIn: h.day(-1), checkOut: h.day(1), paymentMethod: 'pos' }))
       .expect(201);
     expect(res.body.booking).toMatchObject({ source: 'walk_in', status: 'confirmed', paymentStatus: 'paid' });
   });
 
   it('cannot set a booking back to "Awaiting payment"', async () => {
-    const h = createHarness();
-    const b = h.ctx.bookings.create(
-      { ...h.guest(h.makeRoomType()), paymentMethod: 'pay_at_hotel' },
+    const h = await createHarness();
+    const b = await h.ctx.bookings.create(
+      { ...h.guest(await h.makeRoomType()), paymentMethod: 'pay_at_hotel' },
       { source: 'online' },
     );
     const agent = await h.admin();
@@ -242,19 +253,19 @@ describe('admin API', () => {
   });
 
   it('cannot re-activate a booking whose room was re-let', async () => {
-    const h = createHarness();
-    const rt = h.makeRoomType({ total: 1 });
-    const lapsed = h.ctx.bookings.create(h.guest(rt), { source: 'online' });
-    h.expireHold(lapsed.id);
-    h.ctx.bookings.create({ ...h.guest(rt), paymentMethod: 'pay_at_hotel' }, { source: 'online' });
+    const h = await createHarness();
+    const rt = await h.makeRoomType({ total: 1 });
+    const lapsed = await h.ctx.bookings.create(h.guest(rt), { source: 'online' });
+    await h.expireHold(lapsed.id);
+    await h.ctx.bookings.create({ ...h.guest(rt), paymentMethod: 'pay_at_hotel' }, { source: 'online' });
     const agent = await h.admin();
     await agent.patch(`/api/admin/bookings/${lapsed.id}`).send({ status: 'confirmed' }).expect(409);
   });
 
   it('records a payment at the desk', async () => {
-    const h = createHarness();
-    const b = h.ctx.bookings.create(
-      { ...h.guest(h.makeRoomType()), paymentMethod: 'pay_at_hotel' },
+    const h = await createHarness();
+    const b = await h.ctx.bookings.create(
+      { ...h.guest(await h.makeRoomType()), paymentMethod: 'pay_at_hotel' },
       { source: 'online' },
     );
     const agent = await h.admin();
@@ -267,7 +278,7 @@ describe('admin API', () => {
   });
 
   it('manages room types and rates', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const agent = await h.admin();
     const created = await agent
       .post('/api/admin/room-types')
@@ -293,7 +304,7 @@ describe('admin API', () => {
   });
 
   it('lists messages and marks them read', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     await h
       .api()
       .post('/api/contact')

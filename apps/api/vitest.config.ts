@@ -5,6 +5,7 @@ export default defineConfig({
     name: 'api',
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    setupFiles: ['src/test/setup.ts'],
     // Password hashing (scrypt) is slow by design; some tests log in many times.
     testTimeout: 20_000,
   },

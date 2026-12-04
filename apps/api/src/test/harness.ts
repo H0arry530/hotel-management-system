@@ -1,17 +1,17 @@
 // Test harness: a fresh in-memory app per call, with a fake mailer and payment gateway.
 import request from 'supertest';
-import { addDays, todayIn, type BookingRequest, type StaffRole } from '@grandhaven/shared';
+import { addDays, STAFF_ROLES, todayIn, type BookingRequest, type StaffRole } from '@grandhaven/shared';
 import { createApp } from '../app.js';
-import { loadConfig } from '../config.js';
-import { createContext } from '../context.js';
-import { openDatabase, toSqlTime } from '../db.js';
+import { loadConfig, type Config } from '../config.js';
+import { createContext, type ContextOverrides } from '../context.js';
+import { ALL_TABLES, createPglite, migrate, wrapPglite, type Db } from '../db.js';
+import { seedDatabase } from '../setup.js';
 import type { Mailer } from '../mailer.js';
 import type { PaymentGateway, VerifiedPayment } from '../payments.js';
 import { seedStaff } from '../seed.js';
 
 export const TEST_ENV = {
   NODE_ENV: 'test',
-  DB_PATH: ':memory:',
   HOTEL_TIMEZONE: 'Africa/Lagos',
   CURRENCY: 'NGN',
   ADMIN_EMAIL: 'admin@test.local',
@@ -20,13 +20,38 @@ export const TEST_ENV = {
   PAYSTACK_SECRET_KEY: 'sk_test_dummy',
 };
 
+// One embedded database per test file (tests in a file run one at a time). Starting Postgres
+// takes seconds; emptying the tables between tests takes milliseconds.
+let shared: Promise<Db> | null = null;
+
+/** An empty database with the tables created. */
+export async function freshDb(): Promise<Db> {
+  shared ??= createPglite().then(async (pglite) => {
+    const db = wrapPglite(pglite);
+    await migrate(db);
+    return { ...db, close: async () => {} }; // shared: tests must not close it
+  });
+  const db = await shared;
+  await db.exec(
+    `TRUNCATE ${ALL_TABLES.join(', ')} RESTART IDENTITY CASCADE; DELETE FROM meta WHERE key <> 'schema_version'`,
+  );
+  return db;
+}
+
+/** A full app (sample data and all) for `config`, on a fresh database. */
+export async function appFor(config: Config, overrides: ContextOverrides = {}) {
+  const ctx = await createContext(config, { db: await freshDb(), ...overrides });
+  await seedDatabase(ctx);
+  return { ctx, app: createApp(ctx) };
+}
+
 export const STAFF_PASSWORD = 'staff-password';
-/** One account per role, plus the manager from ADMIN_EMAIL. */
-export const STAFF_EMAILS: Record<StaffRole, string> = {
-  manager: TEST_ENV.ADMIN_EMAIL,
-  reception: 'reception@test.local',
-  housekeeping: 'housekeeping@test.local',
-};
+/** One account per role; the manager's comes from ADMIN_EMAIL. */
+export const STAFF_EMAILS = Object.fromEntries(
+  STAFF_ROLES.map((role) => [role, role === 'manager' ? TEST_ENV.ADMIN_EMAIL : `${role}@test.local`]),
+) as Record<StaffRole, string>;
+
+const roleName = (role: StaffRole) => `Test ${role[0]!.toUpperCase()}${role.slice(1)}`;
 
 export interface SentMail {
   kind: keyof Mailer;
@@ -69,17 +94,21 @@ export const paid = (amount: number, extra: Partial<VerifiedPayment> = {}): Veri
   ...extra,
 });
 
-export function createHarness(env: Record<string, string> = {}) {
+export async function createHarness(env: Record<string, string> = {}) {
   const config = loadConfig({ ...TEST_ENV, ...env });
   const { mailer, sent } = fakeMailer();
   const payments = fakeGateway();
-  const db = openDatabase(':memory:');
-  const ctx = createContext(config, { db, mailer, payments: payments.gateway });
-  seedStaff(db, [
-    { name: 'Test Manager', email: STAFF_EMAILS.manager, role: 'manager', password: TEST_ENV.ADMIN_PASSWORD },
-    { name: 'Test Reception', email: STAFF_EMAILS.reception, role: 'reception', password: STAFF_PASSWORD },
-    { name: 'Test Housekeeping', email: STAFF_EMAILS.housekeeping, role: 'housekeeping', password: STAFF_PASSWORD },
-  ]);
+  const db = await freshDb();
+  const ctx = await createContext(config, { db, mailer, payments: payments.gateway });
+  await seedStaff(
+    db,
+    STAFF_ROLES.map((role) => ({
+      name: roleName(role),
+      email: STAFF_EMAILS[role],
+      role,
+      password: role === 'manager' ? TEST_ENV.ADMIN_PASSWORD : STAFF_PASSWORD,
+    })),
+  );
   const app = createApp(ctx);
 
   const today = () => todayIn(config.hotel.timezone);
@@ -87,27 +116,28 @@ export function createHarness(env: Record<string, string> = {}) {
 
   let types = 0;
   /** A room type with `total` rooms, numbered <type><nn> (101, 102... for the first type). */
-  function makeRoomType({ total = 1, capacity = 2, price = 10_000, active = true } = {}): number {
+  async function makeRoomType({ total = 1, capacity = 2, price = 10_000, active = true } = {}): Promise<number> {
     types += 1;
-    const id = db
-      .prepare('INSERT INTO room_types (name, price_per_night, capacity, active) VALUES (?, ?, ?, ?)')
-      .run(`Test Room ${types}`, price, capacity, active ? 1 : 0).lastInsertRowid;
-    for (let n = 1; n <= total; n++) {
-      db.prepare('INSERT INTO rooms (number, room_type_id, floor) VALUES (?, ?, ?)').run(
-        `${types}${String(n).padStart(2, '0')}`,
-        id,
-        types,
-      );
+    const n = types;
+    const row = await db.one<{ id: number }>(
+      'INSERT INTO room_types (name, price_per_night, capacity, active) VALUES ($1, $2, $3, $4) RETURNING id',
+      [`Test Room ${n}`, price, capacity, active],
+    );
+    for (let i = 1; i <= total; i++) {
+      await db.run('INSERT INTO rooms (number, room_type_id, floor) VALUES ($1, $2, $3)', [
+        `${n}${String(i).padStart(2, '0')}`,
+        row!.id,
+        n,
+      ]);
     }
-    return id;
+    return row!.id;
   }
 
   /** Room ids of a type, by number. */
-  const roomIds = (roomTypeId: number) =>
-    db
-      .prepare<[number], { id: number }>('SELECT id FROM rooms WHERE room_type_id = ? ORDER BY number')
-      .all(roomTypeId)
-      .map((r) => r.id);
+  const roomIds = async (roomTypeId: number) =>
+    (await db.query<{ id: number }>('SELECT id FROM rooms WHERE room_type_id = $1 ORDER BY number', [roomTypeId])).map(
+      (r) => r.id,
+    );
 
   let guests = 0;
   /** Booking input for a new, unique guest. */
@@ -129,11 +159,8 @@ export function createHarness(env: Record<string, string> = {}) {
   }
 
   /** Pretends a booking's payment hold ran out a minute ago (without the sweeper running). */
-  function expireHold(id: number) {
-    db.prepare('UPDATE bookings SET hold_expires_at = ? WHERE id = ?').run(
-      toSqlTime(new Date(Date.now() - 60_000)),
-      id,
-    );
+  async function expireHold(id: number) {
+    await db.run('UPDATE bookings SET hold_expires_at = $1 WHERE id = $2', [new Date(Date.now() - 60_000), id]);
   }
 
   /** A supertest agent logged in as a staff member with this role. */

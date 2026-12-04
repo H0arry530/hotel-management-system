@@ -2,8 +2,25 @@
 // logged-in staff member's role.
 import { getSiteConfig, request } from '@grandhaven/shared/client';
 import type {
+  AdjustmentRequestInput,
+  FinancePeriod,
+  MovementKind,
   AdminBooking,
   AdminBookingsQuery,
+  FinanceReport,
+  InventoryItem,
+  InventoryResponse,
+  IssueRequestInput,
+  ItemRequestInput,
+  PurchaseRequestInput,
+  Remittance,
+  RemittanceRequestInput,
+  RemittanceReviewInput,
+  RemittancesQuery,
+  Sale,
+  SaleRequestInput,
+  SalesQuery,
+  StockMovement,
   AdminRoomType,
   BookingRequestInput,
   BookingUpdate,
@@ -23,6 +40,17 @@ import type {
 } from '@grandhaven/shared';
 
 export { ApiError } from '@grandhaven/shared/client';
+
+export type MovementsQuery = {
+  itemId?: number;
+  kind?: MovementKind;
+  limit?: number;
+};
+
+export type FinanceQuery = {
+  period: FinancePeriod;
+  end?: string;
+};
 
 type BookingResponse = { booking: AdminBooking };
 
@@ -71,6 +99,31 @@ export const api = {
   messages: () => request<{ messages: ContactMessage[] }>('/admin/messages'),
   markMessage: (id: number, isRead: boolean) =>
     request<{ ok: true }>(`/admin/messages/${id}`, { method: 'PATCH', body: { isRead } }),
+
+  // stock
+  inventory: () => request<InventoryResponse>('/admin/inventory'),
+  createItem: (body: ItemRequestInput) =>
+    request<{ item: InventoryItem }>('/admin/inventory/items', { method: 'POST', body }),
+  updateItem: (id: number, body: ItemRequestInput) =>
+    request<{ item: InventoryItem }>(`/admin/inventory/items/${id}`, { method: 'PUT', body }),
+  movements: (query: MovementsQuery) =>
+    request<{ movements: StockMovement[] }>('/admin/inventory/movements', { query }),
+  purchase: (body: PurchaseRequestInput) =>
+    request<{ movement: StockMovement }>('/admin/inventory/purchases', { method: 'POST', body }),
+  issue: (body: IssueRequestInput) =>
+    request<{ movement: StockMovement }>('/admin/inventory/issues', { method: 'POST', body }),
+  adjust: (body: AdjustmentRequestInput) =>
+    request<{ movement: StockMovement }>('/admin/inventory/adjustments', { method: 'POST', body }),
+
+  // sales and money
+  sales: (query: SalesQuery) => request<{ sales: Sale[] }>('/admin/sales', { query }),
+  recordSale: (body: SaleRequestInput) => request<{ sale: Sale }>('/admin/sales', { method: 'POST', body }),
+  remittances: (query: RemittancesQuery) => request<{ remittances: Remittance[] }>('/admin/remittances', { query }),
+  submitRemittance: (body: RemittanceRequestInput) =>
+    request<{ remittance: Remittance }>('/admin/remittances', { method: 'POST', body }),
+  reviewRemittance: (id: number, body: RemittanceReviewInput) =>
+    request<{ remittance: Remittance }>(`/admin/remittances/${id}`, { method: 'PATCH', body }),
+  finance: (query: FinanceQuery) => request<FinanceReport>('/admin/finance', { query }),
 
   // demo
   resetDemo: () => request<{ ok: true }>('/admin/demo/reset', { method: 'POST', body: {} }),

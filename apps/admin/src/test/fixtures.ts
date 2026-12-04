@@ -1,6 +1,14 @@
 // Sample API data for the staff app's tests.
-import { addDays, todayIn } from '@grandhaven/shared';
+import { addDays, STAFF_ROLES, todayIn } from '@grandhaven/shared';
 import type {
+  DepartmentFigures,
+  FinanceBucket,
+  FinancePeriod,
+  FinanceReport,
+  InventoryItem,
+  InventoryResponse,
+  Remittance,
+  Sale,
   AdminBooking,
   DashboardStats,
   Room,
@@ -35,10 +43,15 @@ const NAMES: Record<StaffRole, string> = {
   manager: 'Morayo Adebayo',
   reception: 'Femi Okoro',
   housekeeping: 'Grace Udo',
+  storekeeper: 'Sola Bello',
+  purchaser: 'Chidi Nnamdi',
+  auditor: 'Ifeoma Obi',
+  bar: 'Tayo Lawal',
+  restaurant: 'Amina Yusuf',
 };
 
 export const sessionStaff = (role: StaffRole = 'manager'): SessionStaff => ({
-  id: { manager: 1, reception: 2, housekeeping: 3 }[role],
+  id: STAFF_ROLES.indexOf(role) + 1,
   name: NAMES[role],
   email: `${role}@example.com`,
   role,
@@ -127,9 +140,159 @@ export const stats: DashboardStats = {
   unreadMessages: 2,
   roomsToClean: 1,
   roomsOutOfOrder: 1,
+  guestsInHouse: 7,
+  roomsFreeTonight: 14,
+  lowStockItems: 2,
+  outOfStockItems: 1,
+  remittedToday: 245_000,
+  remittancesPending: 3,
   forecast: Array.from({ length: 14 }, (_, i) => ({
     date: `2030-01-${String(10 + i).padStart(2, '0')}`,
     occupied: 5 + (i % 4),
     total: 20,
   })),
+};
+
+export const inventoryItem = (over: Partial<InventoryItem> = {}): InventoryItem => ({
+  id: 1,
+  name: 'Star Lager',
+  category: 'Drinks',
+  unit: 'bottle',
+  reorderLevel: 24,
+  costPrice: 600,
+  salePrice: 1_200,
+  active: true,
+  onHand: { store: 48, bar: 12, restaurant: 0 },
+  total: 60,
+  purchased: 120,
+  issued: 40,
+  sold: 58,
+  adjusted: -2,
+  status: 'ok',
+  stockValue: 36_000,
+  ...over,
+});
+
+export const inventory: InventoryResponse = {
+  summary: {
+    totalItems: 3,
+    unitsOnHand: 70,
+    unitsPurchased: 200,
+    unitsSold: 90,
+    outOfStock: 1,
+    lowStock: 1,
+    stockValue: 52_000,
+    purchasesThisMonth: 180_000,
+  },
+  items: [
+    inventoryItem(),
+    inventoryItem({
+      id: 2,
+      name: 'Rice (50kg bag)',
+      category: 'Kitchen',
+      unit: 'bag',
+      reorderLevel: 2,
+      costPrice: 8_000,
+      salePrice: 0,
+      onHand: { store: 1, bar: 0, restaurant: 1 },
+      total: 2,
+      status: 'low',
+      stockValue: 16_000,
+    }),
+    inventoryItem({
+      id: 3,
+      name: 'Red Wine',
+      category: 'Drinks',
+      unit: 'bottle',
+      reorderLevel: 6,
+      costPrice: 5_000,
+      salePrice: 9_000,
+      onHand: { store: 0, bar: 0, restaurant: 0 },
+      total: 0,
+      status: 'out',
+      stockValue: 0,
+    }),
+  ],
+};
+
+export const remittance = (over: Partial<Remittance> = {}): Remittance => ({
+  id: 1,
+  department: 'bar',
+  businessDate: iso(0),
+  amount: 85_000,
+  method: 'cash',
+  note: '',
+  status: 'pending',
+  submittedBy: 'Tayo Lawal',
+  submittedAt: '2030-01-10T20:00:00.000Z',
+  reviewedBy: null,
+  reviewedAt: null,
+  reviewNote: '',
+  ...over,
+});
+
+export const sale = (over: Partial<Sale> = {}): Sale => ({
+  id: 1,
+  department: 'bar',
+  businessDate: iso(0),
+  itemId: 1,
+  description: 'Star Lager',
+  quantity: 2,
+  unitPrice: 1_200,
+  total: 2_400,
+  recordedBy: 'Tayo Lawal',
+  createdAt: '2030-01-10T19:00:00.000Z',
+  ...over,
+});
+
+const figures = (expected: number, remitted: number, pending = 0): DepartmentFigures => ({
+  expected,
+  remitted,
+  pending,
+  disputed: 0,
+  variance: remitted + pending - expected,
+});
+
+export const financeReport = (period: FinancePeriod = 'day'): FinanceReport => {
+  const bucket = (key: string, label: string, bar: DepartmentFigures): FinanceBucket => ({
+    key,
+    label,
+    start: key,
+    end: key,
+    departments: { reception: figures(100_000, 100_000), bar, restaurant: figures(50_000, 50_000) },
+    expected: 150_000 + bar.expected,
+    remitted: 150_000 + bar.remitted,
+    pending: bar.pending,
+    disputed: 0,
+    variance: bar.variance,
+    onlinePayments: 75_000,
+    purchases: 20_000,
+    open: false,
+  });
+  const buckets = [
+    bucket('2030-01-09', period === 'day' ? '9 Jan' : 'Week 2', figures(40_000, 40_000)),
+    bucket('2030-01-10', period === 'day' ? '10 Jan' : 'Week 3', figures(60_000, 45_000)),
+  ];
+  return {
+    period,
+    buckets,
+    totals: {
+      start: '2030-01-09',
+      end: '2030-01-10',
+      departments: {
+        reception: figures(200_000, 200_000),
+        bar: figures(100_000, 85_000),
+        restaurant: figures(100_000, 100_000),
+      },
+      expected: 400_000,
+      remitted: 385_000,
+      pending: 0,
+      disputed: 0,
+      variance: -15_000,
+      onlinePayments: 150_000,
+      purchases: 40_000,
+      open: false,
+    },
+    stillToHandIn: 0,
+  };
 };

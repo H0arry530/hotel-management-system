@@ -1,18 +1,18 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { todayIn } from '@grandhaven/shared';
-import { bootstrap } from './bootstrap.js';
 import { ConfigError, loadConfig } from './config.js';
 import { createLimiter } from './ratelimit.js';
+import { appFor } from './test/harness.js';
 
 describe('loadConfig', () => {
-  it('keeps the payment simulator off unless asked for', () => {
+  it('keeps the payment simulator off unless asked for', async () => {
     expect(loadConfig({}).paymentSimulator).toBe(false);
     expect(loadConfig({ PAYMENT_SIMULATOR: 'true' }).paymentSimulator).toBe(true);
     expect(loadConfig({ PAYMENT_SIMULATOR: 'true', PAYSTACK_SECRET_KEY: 'sk_test_x' }).paymentSimulator).toBe(false);
   });
 
-  it('refuses unsafe production settings', () => {
+  it('refuses unsafe production settings', async () => {
     expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(ConfigError);
     try {
       loadConfig({ NODE_ENV: 'production', PAYMENT_SIMULATOR: 'true' });
@@ -34,18 +34,18 @@ describe('loadConfig', () => {
     ).not.toThrow();
   });
 
-  it('rejects an invalid time zone', () => {
+  it('rejects an invalid time zone', async () => {
     expect(() => loadConfig({ HOTEL_TIMEZONE: 'Mars/Olympus' })).toThrow(/not a valid time zone/);
   });
 
-  it('only trusts X-Forwarded-For when told to, or on Vercel', () => {
+  it('only trusts X-Forwarded-For when told to, or on Vercel', async () => {
     expect(loadConfig({}).trustProxy).toBe(false);
     expect(loadConfig({ TRUST_PROXY: 'true' }).trustProxy).toBe(1);
     expect(loadConfig({ TRUST_PROXY: '2' }).trustProxy).toBe(2);
     expect(loadConfig({ VERCEL: '1' }).trustProxy).toBe(1);
   });
 
-  it('uses the Vercel address when BASE_URL is not set', () => {
+  it('uses the Vercel address when BASE_URL is not set', async () => {
     expect(loadConfig({ VERCEL: '1', VERCEL_URL: 'hotel-abc.vercel.app' }).baseUrl).toBe(
       'https://hotel-abc.vercel.app',
     );
@@ -57,8 +57,8 @@ describe('demo mode on Vercel', () => {
   // Production on Vercel with nothing configured, and a live key that must be ignored.
   const config = loadConfig({ VERCEL: '1', NODE_ENV: 'production', PAYSTACK_SECRET_KEY: 'sk_live_ignored' });
 
-  it('switches itself on: in memory, simulated payments, no email', () => {
-    expect(config).toMatchObject({ demo: true, dbPath: ':memory:', paymentSimulator: true });
+  it('switches itself on: in memory, simulated payments, no email', async () => {
+    expect(config).toMatchObject({ demo: true, databaseUrl: '', dataDir: undefined, paymentSimulator: true });
     expect(config.smtp.host).toBe('');
     expect(config.secureCookies).toBe(true);
     expect(config.showDemoLogins).toBe(true);
@@ -66,21 +66,26 @@ describe('demo mode on Vercel', () => {
       ['manager', 'demo@example.com', 'demo1234'],
       ['reception', 'reception@example.com', 'demo1234'],
       ['housekeeping', 'housekeeping@example.com', 'demo1234'],
+      ['storekeeper', 'store@example.com', 'demo1234'],
+      ['purchaser', 'purchaser@example.com', 'demo1234'],
+      ['auditor', 'auditor@example.com', 'demo1234'],
+      ['bar', 'bar@example.com', 'demo1234'],
+      ['restaurant', 'restaurant@example.com', 'demo1234'],
     ]);
   });
 
-  it('hides the demo logins once a private password is set, and uses it for them', () => {
+  it('hides the demo logins once a private password is set, and uses it for them', async () => {
     const own = loadConfig({ VERCEL: '1', ADMIN_PASSWORD: 'own-password' });
     expect(own.showDemoLogins).toBe(false);
     expect(own.demoStaff.every((s) => s.password === 'own-password')).toBe(true);
   });
 
   it('loads sample data the dashboard can show, and lets a guest book and pay', async () => {
-    const { app } = bootstrap(config);
+    const { app } = await appFor(config);
     const agent = request.agent(app);
     const { body: site } = await agent.get('/api/config').expect(200);
     expect(site.demo).toBe(true);
-    expect(site.demoAccounts).toHaveLength(3);
+    expect(site.demoAccounts).toHaveLength(8);
     const manager = site.demoAccounts[0];
     const login = await agent
       .post('/api/admin/login')
@@ -141,7 +146,7 @@ describe('rate limiter', () => {
 });
 
 describe('dates', () => {
-  it('uses the hotel time zone for "today", not the server clock', () => {
+  it('uses the hotel time zone for "today", not the server clock', async () => {
     // 23:30 UTC on 1 Jan is already 00:30 on 2 Jan in Lagos (UTC+1)
     expect(todayIn('Africa/Lagos', new Date('2026-01-01T23:30:00Z'))).toBe('2026-01-02');
   });

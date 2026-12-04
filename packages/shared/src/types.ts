@@ -3,10 +3,18 @@
 import type {
   BookingSource,
   BookingStatus,
+  FinancePeriod,
   HousekeepingStatus,
+  MovementKind,
   PaymentMethod,
   PaymentStatus,
+  RemittanceMethod,
+  RemittanceStatus,
+  RemittingDepartment,
+  SalesDepartment,
   StaffRole,
+  StockLocation,
+  StockStatus,
 } from './constants.js';
 
 export interface HotelInfo {
@@ -217,7 +225,157 @@ export interface DashboardStats {
   unreadMessages: number;
   roomsToClean: number;
   roomsOutOfOrder: number;
+  /** Guests staying tonight (people, not bookings). */
+  guestsInHouse: number;
+  /** Rooms that can still be sold for tonight. */
+  roomsFreeTonight: number;
+  /** Products running low and finished (all stock locations together). */
+  lowStockItems: number;
+  outOfStockItems: number;
+  /** Money handed in today, and remittances waiting to be checked. */
+  remittedToday: number;
+  remittancesPending: number;
   forecast: ForecastNight[];
+}
+
+// ---------- stock ----------
+
+export type StockByLocation = Record<StockLocation, number>;
+
+export interface InventoryItem {
+  id: number;
+  name: string;
+  category: string;
+  /** e.g. "bottle", "crate", "kg". */
+  unit: string;
+  /** At or below this many units in total, the product is "running low". */
+  reorderLevel: number;
+  costPrice: number;
+  salePrice: number;
+  active: boolean;
+  /** Units in each location now. */
+  onHand: StockByLocation;
+  /** Units in all locations together. */
+  total: number;
+  /** Lifetime totals from the stock history. */
+  purchased: number;
+  issued: number;
+  sold: number;
+  /** Net of all adjustments (negative: written off). */
+  adjusted: number;
+  status: StockStatus;
+  /** total × costPrice */
+  stockValue: number;
+}
+
+export interface InventorySummary {
+  /** Products in the list (active ones). */
+  totalItems: number;
+  unitsOnHand: number;
+  unitsPurchased: number;
+  unitsSold: number;
+  /** Products with nothing left anywhere. */
+  outOfStock: number;
+  /** Products at or below their reorder level (but not finished). */
+  lowStock: number;
+  /** Value of stock on hand at cost. */
+  stockValue: number;
+  /** Spent on stock this month. */
+  purchasesThisMonth: number;
+}
+
+export interface InventoryResponse {
+  summary: InventorySummary;
+  items: InventoryItem[];
+}
+
+/** One line of the stock history. */
+export interface StockMovement {
+  id: number;
+  itemId: number;
+  itemName: string;
+  unit: string;
+  kind: MovementKind;
+  from: StockLocation | null;
+  to: StockLocation | null;
+  quantity: number;
+  unitCost: number | null;
+  unitPrice: number | null;
+  supplier: string;
+  note: string;
+  businessDate: string;
+  createdBy: string | null;
+  createdAt: string;
+}
+
+// ---------- sales and remittances ----------
+
+export interface Sale {
+  id: number;
+  department: SalesDepartment;
+  businessDate: string;
+  itemId: number | null;
+  /** The product name, or the description typed in. */
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  total: number;
+  recordedBy: string | null;
+  createdAt: string;
+}
+
+export interface Remittance {
+  id: number;
+  department: RemittingDepartment;
+  businessDate: string;
+  amount: number;
+  method: RemittanceMethod;
+  note: string;
+  status: RemittanceStatus;
+  submittedBy: string | null;
+  submittedAt: string;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewNote: string;
+}
+
+export interface DepartmentFigures {
+  /** What should have been handed in: recorded sales (bar, restaurant) or desk payments (reception). */
+  expected: number;
+  /** Remittances confirmed by an auditor or manager. */
+  remitted: number;
+  /** Remittances not yet checked. */
+  pending: number;
+  /** Remittances queried (handed in, but the amount or details are being checked). */
+  disputed: number;
+  /** Everything handed in (confirmed, awaiting check or queried) − expected. Negative: money missing. */
+  variance: number;
+}
+
+export interface FinanceBucket extends DepartmentFigures {
+  /** "2026-12-04", "2026-W49" or "2026-12". */
+  key: string;
+  label: string;
+  /** First and last day covered (YYYY-MM-DD). */
+  start: string;
+  end: string;
+  departments: Record<RemittingDepartment, DepartmentFigures>;
+  /** Paid online by guests (no cash to hand in). */
+  onlinePayments: number;
+  /** Spent buying stock. */
+  purchases: number;
+  /** The period includes today, so takings may still be coming in. */
+  open: boolean;
+}
+
+export interface FinanceReport {
+  period: FinancePeriod;
+  /** Oldest first: 14 days, 12 weeks or 12 months. */
+  buckets: FinanceBucket[];
+  /** Sums of all buckets, except `variance`, which only counts closed periods (money truly missing). */
+  totals: Omit<FinanceBucket, 'key' | 'label'>;
+  /** Not yet handed in for the open period (today's takings). */
+  stillToHandIn: number;
 }
 
 export interface ApiErrorBody {

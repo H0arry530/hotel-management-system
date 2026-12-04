@@ -15,8 +15,12 @@ export interface Config {
   /** Send the session cookie over HTTPS only. */
   secureCookies: boolean;
   trustProxy: boolean | number | string;
-  /** SQLite file path, or ":memory:". */
-  dbPath: string;
+  /** Postgres connection string (e.g. Neon). Empty: use the embedded database. */
+  databaseUrl: string;
+  /** Embedded database folder. Undefined: in memory (demo mode). */
+  dataDir: string | undefined;
+  /** Connections each app instance may open to DATABASE_URL. */
+  databasePoolSize: number;
   hotel: HotelInfo;
   allowPayAtHotel: boolean;
   holdMinutes: number;
@@ -46,6 +50,11 @@ const DEMO_STAFF: Omit<DemoAccount, 'password'>[] = [
   { role: 'manager', name: 'Morayo Adebayo', email: 'demo@example.com' },
   { role: 'reception', name: 'Femi Okoro', email: 'reception@example.com' },
   { role: 'housekeeping', name: 'Grace Udo', email: 'housekeeping@example.com' },
+  { role: 'storekeeper', name: 'Chidi Nnaji', email: 'store@example.com' },
+  { role: 'purchaser', name: 'Bola Adeyemi', email: 'purchaser@example.com' },
+  { role: 'auditor', name: 'Ifeoma Obi', email: 'auditor@example.com' },
+  { role: 'bar', name: 'Segun Alabi', email: 'bar@example.com' },
+  { role: 'restaurant', name: 'Amaka Eze', email: 'restaurant@example.com' },
 ];
 const DEFAULT_PASSWORD = 'change-me-now';
 const DEV_SECRET = 'dev-only-insecure-secret';
@@ -106,7 +115,10 @@ export function loadConfig(env: Env = process.env): Config {
     secureCookies: isProduction || onVercel,
     // Vercel's edge overwrites X-Forwarded-For with the real client address, so trusting it there is safe.
     trustProxy: env.TRUST_PROXY === undefined && onVercel ? 1 : parseTrustProxy(env.TRUST_PROXY),
-    dbPath: env.DB_PATH || (demo ? ':memory:' : 'data/hotel.db'),
+    // Vercel's Neon connection sets DATABASE_URL (and POSTGRES_URL).
+    databaseUrl: env.DATABASE_URL || env.POSTGRES_URL || '',
+    dataDir: demo ? undefined : env.DATA_DIR || 'data/pglite',
+    databasePoolSize: num(env.DATABASE_POOL_SIZE, 5),
     hotel: {
       name: hotelName,
       tagline: env.HOTEL_TAGLINE || 'Comfort, calm and great service in the heart of the city',

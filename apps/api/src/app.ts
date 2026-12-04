@@ -52,14 +52,18 @@ export function createApp(ctx: AppContext, { staticDir }: AppOptions = {}): Expr
   });
 
   // Release unpaid holds, and in demo mode put the sample data back when it is due. Serverless
-  // hosts pause between requests, so do it on requests, at most once a minute.
+  // hosts pause between requests, so do it on requests, at most once a minute per instance.
   let lastSweep = 0;
-  app.use('/api', (_req, _res, next) => {
+  app.use('/api', async (_req, _res, next) => {
     if (Date.now() - lastSweep > 60_000) {
-      if (ctx.demo?.resetIfDue()) console.log('Demo data reset.');
       lastSweep = Date.now();
-      const n = ctx.inventory.expireStaleHolds();
-      if (n) console.log(`Released ${n} unpaid booking hold(s).`);
+      try {
+        if (await ctx.demo?.resetIfDue()) console.log('Demo data reset.');
+        const n = await ctx.inventory.expireStaleHolds(ctx.db);
+        if (n) console.log(`Released ${n} unpaid booking hold(s).`);
+      } catch (err) {
+        console.error('Housekeeping sweep failed:', err instanceof Error ? err.message : err);
+      }
     }
     next();
   });

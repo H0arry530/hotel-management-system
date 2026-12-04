@@ -49,7 +49,7 @@ export default function StaffPage() {
         <Skeleton className="h-48" />
       ) : (
         staff.data && (
-          <div className="overflow-x-auto rounded-3xl bg-white shadow-sm ring-1 ring-ink/5">
+          <div className="relative overflow-x-auto rounded-3xl bg-white shadow-sm ring-1 ring-ink/5">
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead className="border-b border-ink/5 text-xs tracking-[0.1em] text-muted uppercase">
                 <tr>

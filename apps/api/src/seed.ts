@@ -1,5 +1,5 @@
 import type { StaffRole } from '@grandhaven/shared';
-import type { DB } from './db.js';
+import type { Db } from './db.js';
 import { hashPassword } from './passwords.js';
 
 const SAMPLE_ROOMS = [
@@ -42,27 +42,32 @@ const SAMPLE_ROOMS = [
   },
 ];
 
-const count = (db: DB, table: string) =>
-  db.prepare<[], { n: number }>(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n ?? 0;
+const count = async (db: Db, table: string) =>
+  (await db.one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${table}`))?.n ?? 0;
 
 /**
  * Adds the sample room types if there are none, each with its room numbers: one floor per
  * type (101-110, 201-206, ...). Returns how many types were added.
  */
-export function seedRoomTypes(db: DB): number {
-  if (count(db, 'room_types') > 0) return 0;
-  const insertType = db.prepare(
-    `INSERT INTO room_types (name, description, price_per_night, capacity, image_url, amenities)
-     VALUES (@name, @description, @price, @capacity, @image, @amenities)`,
-  );
-  const insertRoom = db.prepare('INSERT INTO rooms (number, room_type_id, floor) VALUES (?, ?, ?)');
-  db.transaction(() => {
-    SAMPLE_ROOMS.forEach((r, i) => {
+export async function seedRoomTypes(db: Db): Promise<number> {
+  if ((await count(db, 'room_types')) > 0) return 0;
+  await db.tx(async (tx) => {
+    for (const [i, r] of SAMPLE_ROOMS.entries()) {
       const floor = i + 1;
-      const typeId = insertType.run({ ...r, amenities: JSON.stringify(r.amenities) }).lastInsertRowid;
-      for (let n = 1; n <= r.total; n++) insertRoom.run(`${floor}${String(n).padStart(2, '0')}`, typeId, floor);
-    });
-  })();
+      const type = await tx.one<{ id: number }>(
+        `INSERT INTO room_types (name, description, price_per_night, capacity, image_url, amenities)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+        [r.name, r.description, r.price, r.capacity, r.image, JSON.stringify(r.amenities)],
+      );
+      for (let n = 1; n <= r.total; n++) {
+        await tx.run('INSERT INTO rooms (number, room_type_id, floor) VALUES ($1, $2, $3)', [
+          `${floor}${String(n).padStart(2, '0')}`,
+          type!.id,
+          floor,
+        ]);
+      }
+    }
+  });
   return SAMPLE_ROOMS.length;
 }
 
@@ -87,14 +92,18 @@ function cachedHash(email: string, password: string) {
 }
 
 /** Adds staff accounts if there are none yet. Returns how many were added. */
-export function seedStaff(db: DB, staff: NewStaff[]): number {
-  if (count(db, 'staff') > 0) return 0;
-  const insert = db.prepare('INSERT INTO staff (name, email, role, password_hash) VALUES (?, ?, ?, ?)');
-  db.transaction(() => {
+export async function seedStaff(db: Db, staff: NewStaff[]): Promise<number> {
+  if ((await count(db, 'staff')) > 0) return 0;
+  await db.tx(async (tx) => {
     for (const s of staff) {
       const email = s.email.toLowerCase();
-      insert.run(s.name, email, s.role, cachedHash(email, s.password));
+      await tx.run('INSERT INTO staff (name, email, role, password_hash) VALUES ($1, $2, $3, $4)', [
+        s.name,
+        email,
+        s.role,
+        cachedHash(email, s.password),
+      ]);
     }
-  })();
+  });
   return staff.length;
 }
