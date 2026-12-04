@@ -29,7 +29,7 @@ export function SiteHeader() {
     <header
       className={cn(
         'no-print fixed inset-x-0 top-0 z-40 transition-colors duration-500',
-        solid ? 'bg-sand-50/90 text-ink shadow-[0_1px_0_rgba(18,22,28,0.08)] backdrop-blur-md' : 'text-white',
+        solid ? 'bg-canvas-50/90 text-ink shadow-[0_1px_0_rgba(18,22,28,0.08)] backdrop-blur-md' : 'text-white',
       )}
     >
       {/* Inside the fixed header, so it never covers the navigation. */}

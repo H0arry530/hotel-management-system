@@ -41,8 +41,8 @@ export default function AdminLayout() {
 
   if (session.isPending) {
     return (
-      <div className="grid min-h-dvh place-items-center bg-sand-50">
-        <Spinner label="Loading" className="size-8 text-brass-500" />
+      <div className="grid min-h-dvh place-items-center bg-canvas-50">
+        <Spinner label="Loading" className="size-8 text-accent-500" />
       </div>
     );
   }
@@ -128,12 +128,12 @@ function AdminShell({ staff }: { staff: SessionStaff }) {
   );
 
   return (
-    <div className="min-h-dvh bg-sand-50 lg:grid lg:grid-cols-[264px_1fr]">
-      <aside className="bg-forest-900 text-sand-100 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
+    <div className="min-h-dvh bg-canvas-50 lg:grid lg:grid-cols-[264px_1fr]">
+      <aside className="bg-deep-900 text-canvas-100 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
         <div className="flex items-center justify-between gap-4 px-5 py-5 lg:block lg:px-6 lg:py-8">
           <div>
             <p className="font-display text-2xl leading-tight">{config?.hotel.name ?? 'Hotel'}</p>
-            <p className="text-xs tracking-[0.2em] text-brass-300 uppercase">Staff</p>
+            <p className="text-xs tracking-[0.2em] text-accent-300 uppercase">Staff</p>
           </div>
           <div className="flex gap-2 lg:hidden">{actions(true)}</div>
         </div>
@@ -153,7 +153,7 @@ function AdminShell({ staff }: { staff: SessionStaff }) {
       </aside>
       <main className="min-w-0 px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
         {config?.demo && (
-          <p className="mb-6 rounded-2xl bg-brass-300/40 px-4 py-2.5 text-xs text-ink">
+          <p className="mb-6 rounded-2xl bg-accent-300/40 px-4 py-2.5 text-xs text-ink">
             Demo: signed in as <b>{staff.name}</b> ({STAFF_ROLE_LABELS[staff.role]}). Changes are shared with other
             visitors and reset every {config.demoResetHours ?? 24} hours.
           </p>
@@ -168,7 +168,7 @@ function SignedInAs({ staff }: { staff: SessionStaff }) {
   return (
     <div className="rounded-2xl bg-white/5 px-4 py-3 text-sm">
       <p className="font-semibold text-white">{staff.name}</p>
-      <p className="text-xs text-sand-100/70">{STAFF_ROLE_LABELS[staff.role]}</p>
+      <p className="text-xs text-canvas-100/70">{STAFF_ROLE_LABELS[staff.role]}</p>
     </div>
   );
 }
@@ -182,7 +182,7 @@ function StaffNavLink({ item }: { item: NavItem }) {
       className={({ isActive }) =>
         cn(
           'relative flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium whitespace-nowrap transition-colors',
-          isActive ? 'text-ink' : 'text-sand-100/75 hover:text-white',
+          isActive ? 'text-ink' : 'text-canvas-100/75 hover:text-white',
         )
       }
     >
@@ -191,7 +191,7 @@ function StaffNavLink({ item }: { item: NavItem }) {
           {isActive && (
             <motion.span
               layoutId="staff-nav-active"
-              className="absolute inset-0 rounded-xl bg-brass-400"
+              className="absolute inset-0 rounded-xl bg-white"
               transition={{ type: 'spring', stiffness: 400, damping: 34 }}
             />
           )}
@@ -219,7 +219,7 @@ function ResetDemoButton({ compact }: { compact: boolean }) {
       <Button
         size="sm"
         variant="ghost"
-        className="text-sand-100 hover:bg-white/10"
+        className="text-canvas-100 hover:bg-white/10"
         onClick={() => {
           reset.reset();
           setOpen(true);

@@ -26,7 +26,7 @@ export function RoomCard({ room, currency, onBook }: RoomCardProps) {
       whileHover={soldOut ? undefined : { y: -6 }}
       transition={{ type: 'spring', stiffness: 300, damping: 26 }}
     >
-      <div className="relative aspect-[4/3] overflow-hidden bg-sand-200">
+      <div className="relative aspect-[4/3] overflow-hidden bg-canvas-200">
         {room.imageUrl ? (
           <img
             src={room.imageUrl}
@@ -35,7 +35,7 @@ export function RoomCard({ room, currency, onBook }: RoomCardProps) {
             className="size-full object-cover transition duration-[1.2s] ease-luxe group-hover:scale-105"
           />
         ) : (
-          <div className="grid size-full place-items-center text-brass-500">
+          <div className="grid size-full place-items-center text-accent-500">
             <BedDouble aria-hidden className="size-12" />
           </div>
         )}
@@ -51,12 +51,12 @@ export function RoomCard({ room, currency, onBook }: RoomCardProps) {
         <h3 className="text-2xl font-semibold">{room.name}</h3>
         <p className="mt-2 text-sm leading-relaxed text-muted">{room.description}</p>
         <ul className="mt-4 flex flex-wrap gap-2" aria-label="Features">
-          <li className="inline-flex items-center gap-1.5 rounded-full bg-sand-100 px-3 py-1 text-xs font-medium">
+          <li className="inline-flex items-center gap-1.5 rounded-full bg-canvas-100 px-3 py-1 text-xs font-medium">
             <Users aria-hidden className="size-3.5" />
             Up to {plural(room.capacity, 'guest')}
           </li>
           {room.amenities.map((a) => (
-            <li key={a} className="rounded-full bg-sand-100 px-3 py-1 text-xs font-medium">
+            <li key={a} className="rounded-full bg-canvas-100 px-3 py-1 text-xs font-medium">
               {a}
             </li>
           ))}

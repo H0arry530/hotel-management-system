@@ -266,7 +266,7 @@ function BookingForm({ room, search, config }: { room: RoomOffer; search: StaySe
       </div>
 
       <aside
-        className="flex h-fit flex-col gap-3 rounded-2xl bg-sand-100 p-5 md:sticky md:top-0"
+        className="flex h-fit flex-col gap-3 rounded-2xl bg-canvas-100 p-5 md:sticky md:top-0"
         aria-label="Booking summary"
       >
         <SummaryRow label="Room" value={room.name} />
@@ -338,12 +338,12 @@ function PayOption({ checked, icon, title, text, ...input }: PayOptionProps) {
       className={cn(
         'flex cursor-pointer gap-3 rounded-2xl border p-4 transition',
         checked
-          ? 'border-brass-500 bg-brass-400/10 ring-2 ring-brass-400/30'
+          ? 'border-accent-500 bg-accent-400/10 ring-2 ring-accent-400/30'
           : 'border-ink/15 bg-white hover:border-ink/30',
       )}
     >
       <input type="radio" className="sr-only" {...input} />
-      <span className={cn('mt-0.5', checked ? 'text-brass-600' : 'text-muted')}>{icon}</span>
+      <span className={cn('mt-0.5', checked ? 'text-accent-600' : 'text-muted')}>{icon}</span>
       <span>
         <span className="block text-sm font-semibold">{title}</span>
         <span className="block text-xs text-muted">{text}</span>

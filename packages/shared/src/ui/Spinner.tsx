@@ -16,5 +16,5 @@ export function Spinner({ className, label }: { className?: string; label?: stri
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden className={cn('animate-pulse rounded-2xl bg-sand-200/70', className)} />;
+  return <div aria-hidden className={cn('animate-pulse rounded-2xl bg-canvas-200/70', className)} />;
 }

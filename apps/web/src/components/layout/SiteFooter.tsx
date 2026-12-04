@@ -5,25 +5,25 @@ export function SiteFooter() {
   const config = useSiteConfig();
   const hotel = config?.hotel;
   return (
-    <footer className="no-print bg-forest-900 text-sand-100">
+    <footer className="no-print bg-deep-900 text-canvas-100">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 md:grid-cols-3 lg:px-8">
         <div>
           <p className="font-display text-3xl">{hotel?.name}</p>
-          <p className="mt-3 max-w-xs text-sm text-sand-100/70">{hotel?.tagline}</p>
+          <p className="mt-3 max-w-xs text-sm text-canvas-100/70">{hotel?.tagline}</p>
         </div>
         <div className="text-sm">
-          <p className="text-xs font-semibold tracking-[0.2em] text-brass-300 uppercase">Visit</p>
-          <p className="mt-3 text-sand-100/80">{hotel?.address}</p>
+          <p className="text-xs font-semibold tracking-[0.2em] text-accent-300 uppercase">Visit</p>
+          <p className="mt-3 text-canvas-100/80">{hotel?.address}</p>
           {hotel && (
-            <p className="mt-2 text-sand-100/80">
+            <p className="mt-2 text-canvas-100/80">
               Check-in from {hotel.checkInTime} · Check-out by {hotel.checkOutTime}
             </p>
           )}
         </div>
         <div className="text-sm">
-          <p className="text-xs font-semibold tracking-[0.2em] text-brass-300 uppercase">Contact</p>
+          <p className="text-xs font-semibold tracking-[0.2em] text-accent-300 uppercase">Contact</p>
           {hotel && (
-            <ul className="mt-3 space-y-2 text-sand-100/80">
+            <ul className="mt-3 space-y-2 text-canvas-100/80">
               <li>
                 <a className="hover:text-white" href={`mailto:${hotel.email}`}>
                   {hotel.email}
@@ -53,7 +53,7 @@ export function SiteFooter() {
           )}
         </div>
       </div>
-      <div className="border-t border-white/10 py-6 text-center text-xs text-sand-100/50">
+      <div className="border-t border-white/10 py-6 text-center text-xs text-canvas-100/50">
         © {new Date().getFullYear()} {hotel?.name}
       </div>
     </footer>

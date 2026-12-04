@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { cn } from './cn';
 
 const tones = {
-  info: { box: 'bg-brass-400/10 text-brass-600 ring-brass-500/20', Icon: Info },
+  info: { box: 'bg-accent-400/10 text-accent-600 ring-accent-500/20', Icon: Info },
   success: { box: 'bg-success/8 text-success ring-success/20', Icon: CircleCheck },
   error: { box: 'bg-danger/8 text-danger ring-danger/20', Icon: CircleAlert },
 } as const;

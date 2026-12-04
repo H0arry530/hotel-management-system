@@ -101,7 +101,7 @@ function DialogPanel({ onClose, title, description, media, className, children }
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
-          'relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-sand-50 shadow-2xl outline-none sm:max-w-lg sm:rounded-3xl',
+          'relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-canvas-50 shadow-2xl outline-none sm:max-w-lg sm:rounded-3xl',
           className,
         )}
         initial={{ opacity: 0, y: 40, scale: 0.98 }}

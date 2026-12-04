@@ -9,10 +9,12 @@ import {
   type FinanceBucket,
   type FinancePeriod,
   type FinanceReport,
+  type RemittanceEdit,
   type RemittanceRequest,
   type RemittanceReview,
   type RemittanceStatus,
   type RemittingDepartment,
+  type SessionStaff,
 } from '@grandhaven/shared';
 import type { Config } from './config.js';
 import type { Db, RemittanceRow } from './db.js';
@@ -24,12 +26,15 @@ interface MoneyDeps {
   now: () => Date;
 }
 
-export const REMITTANCE_SELECT = `SELECT r.*, s.name AS submitted_by_name, v.name AS reviewed_by_name
-  FROM remittances r LEFT JOIN staff s ON s.id = r.submitted_by LEFT JOIN staff v ON v.id = r.reviewed_by`;
+export const REMITTANCE_SELECT = `SELECT r.*, s.name AS submitted_by_name, v.name AS reviewed_by_name,
+    e.name AS edited_by_name
+  FROM remittances r LEFT JOIN staff s ON s.id = r.submitted_by LEFT JOIN staff v ON v.id = r.reviewed_by
+  LEFT JOIN staff e ON e.id = r.edited_by`;
 
 export interface RemittanceWithNames extends RemittanceRow {
   submitted_by_name: string | null;
   reviewed_by_name: string | null;
+  edited_by_name: string | null;
 }
 
 // ---------- calendar buckets ----------
@@ -132,6 +137,32 @@ export function createMoneyService({ db, config, now }: MoneyDeps) {
         [input.department, input.businessDate, input.amount, input.method, input.note, staffId, now()],
       );
       return (await get(row!.id))!;
+    },
+
+    /**
+     * Corrects a remittance before it is confirmed: only by whoever handed it in, or a manager.
+     * A queried one goes back to "awaiting check". The first amount is kept for the record.
+     */
+    async edit(id: number, input: RemittanceEdit, staff: SessionStaff): Promise<RemittanceWithNames> {
+      if (input.businessDate > today()) throw new AppError('The date cannot be in the future.');
+      await db.tx(async (tx) => {
+        const r = await tx.one<RemittanceRow>('SELECT * FROM remittances WHERE id = $1 FOR UPDATE', [id]);
+        if (!r) throw new AppError('Remittance not found.', 404);
+        if (staff.role !== 'manager' && r.submitted_by !== staff.id) {
+          throw new AppError('You can only edit remittances you handed in.', 403);
+        }
+        if (r.status === 'confirmed') {
+          throw new AppError('This remittance is already confirmed, so it can no longer be changed.', 409);
+        }
+        await tx.run(
+          `UPDATE remittances SET business_date = $2, amount = $3, method = $4, note = $5, status = 'pending',
+             original_amount = CASE WHEN original_amount IS NULL AND amount <> $3 THEN amount ELSE original_amount END,
+             edited_by = $6, edited_at = $7
+           WHERE id = $1`,
+          [id, input.businessDate, input.amount, input.method, input.note, staff.id, now()],
+        );
+      });
+      return (await get(id))!;
     },
 
     list(query: { departments: readonly string[]; status?: RemittanceStatus | undefined }) {

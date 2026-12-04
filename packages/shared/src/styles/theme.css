@@ -2,30 +2,36 @@
    Import after tailwindcss: @import "tailwindcss"; @import "@grandhaven/shared/theme.css"; */
 
 @theme {
-  --font-display: 'Cormorant Garamond', ui-serif, Georgia, serif;
-  --font-sans: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  /* Geist for everything: clean and modern. Geist Mono for references and codes. */
+  --font-display: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-ink: #12161c;
-  --color-ink-soft: #2a313b;
-  --color-muted: #6b6f76;
+  /* Text */
+  --color-ink: #0b1220;
+  --color-ink-soft: #334155;
+  --color-muted: #64748b;
 
-  --color-sand-50: #fbf8f3;
-  --color-sand-100: #f5efe5;
-  --color-sand-200: #ebe2d3;
-  --color-sand-300: #dccfb9;
+  /* Canvas: page backgrounds and quiet surfaces (cool neutrals) */
+  --color-canvas-50: #f8fafc;
+  --color-canvas-100: #f1f5f9;
+  --color-canvas-200: #e2e8f0;
+  --color-canvas-300: #cbd5e1;
 
-  --color-brass-300: #dcc391;
-  --color-brass-400: #c7a467;
-  --color-brass-500: #b08a4a;
-  --color-brass-600: #8f6e35;
+  /* Accent: deep teal. 300/400 for fills behind dark text, 500/600 for text and icons on light. */
+  --color-accent-300: #a5e5dc;
+  --color-accent-400: #5ccfbf;
+  --color-accent-500: #0d8577;
+  --color-accent-600: #0a6b60;
 
-  --color-forest-700: #1f3a33;
-  --color-forest-800: #162b26;
-  --color-forest-900: #0f1f1b;
+  /* Deep: dark panels (sidebar, hero, login), near-black slate */
+  --color-deep-700: #1e293b;
+  --color-deep-800: #111827;
+  --color-deep-900: #0a0f1a;
 
-  --color-success: #2f6b4f;
-  --color-warn: #a86200;
-  --color-danger: #a3352b;
+  --color-success: #15803d;
+  --color-warn: #b45309;
+  --color-danger: #dc2626;
   --color-whatsapp: #1fa855;
 
   --ease-luxe: cubic-bezier(0.22, 1, 0.36, 1);
@@ -33,24 +39,22 @@
 
 @layer base {
   html {
-    /* Cormorant defaults to old-style figures, where 1 looks like I. Use lining figures everywhere. */
-    font-variant-numeric: lining-nums;
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
   }
   body {
-    @apply bg-sand-50 font-sans text-ink antialiased;
+    @apply bg-canvas-50 font-sans text-ink antialiased;
   }
   h1,
   h2,
   h3 {
-    @apply font-display tracking-tight text-balance;
+    @apply font-display tracking-[-0.03em] text-balance;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-brass-500;
+    @apply outline-2 outline-offset-2 outline-accent-500;
   }
   ::selection {
-    @apply bg-brass-300 text-ink;
+    @apply bg-accent-300 text-ink;
   }
 }
 

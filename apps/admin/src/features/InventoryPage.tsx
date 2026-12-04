@@ -68,7 +68,7 @@ export default function InventoryPage() {
             onClick={() => setTab(t)}
             className={cn(
               'rounded-full px-4 py-2 text-sm font-medium ring-1 transition',
-              tab === t ? 'bg-ink text-sand-50 ring-ink' : 'bg-white ring-ink/10 hover:ring-ink/30',
+              tab === t ? 'bg-ink text-canvas-50 ring-ink' : 'bg-white ring-ink/10 hover:ring-ink/30',
             )}
           >
             {t === 'stock' ? 'Stock levels' : 'Stock history'}
@@ -182,7 +182,7 @@ function StockList({
               onClick={() => setStatus(key)}
               className={cn(
                 'rounded-full px-4 py-2 text-sm font-medium ring-1 transition',
-                status === key ? 'bg-forest-800 text-white ring-forest-800' : 'bg-white ring-ink/10 hover:ring-ink/30',
+                status === key ? 'bg-deep-800 text-white ring-deep-800' : 'bg-white ring-ink/10 hover:ring-ink/30',
               )}
             >
               {FILTERS[key].label} <span className="opacity-60">{items.filter(FILTERS[key].test).length}</span>

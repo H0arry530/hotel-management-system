@@ -3,8 +3,8 @@ import { cn } from './cn';
 
 const control =
   'w-full rounded-xl border border-ink/15 bg-white px-3.5 py-2.5 text-[15px] text-ink shadow-sm transition ' +
-  'placeholder:text-muted/70 focus:border-brass-500 focus:ring-4 focus:ring-brass-300/30 focus:outline-none ' +
-  'disabled:bg-sand-100 aria-invalid:border-danger aria-invalid:focus:ring-danger/20';
+  'placeholder:text-muted/70 focus:border-accent-500 focus:ring-4 focus:ring-accent-300/30 focus:outline-none ' +
+  'disabled:bg-canvas-100 aria-invalid:border-danger aria-invalid:focus:ring-danger/20';
 
 interface FieldProps {
   label: ReactNode;

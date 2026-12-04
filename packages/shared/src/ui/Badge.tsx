@@ -7,7 +7,7 @@ const tones = {
   success: 'bg-success/10 text-success ring-success/20',
   warn: 'bg-warn/10 text-warn ring-warn/20',
   danger: 'bg-danger/10 text-danger ring-danger/20',
-  brass: 'bg-brass-400/15 text-brass-600 ring-brass-500/25',
+  accent: 'bg-accent-400/15 text-accent-600 ring-accent-500/25',
 } as const;
 export type Tone = keyof typeof tones;
 
@@ -36,7 +36,7 @@ export function Badge({
 const STATUS_TONES: Record<BookingStatus, Tone> = {
   pending_payment: 'warn',
   confirmed: 'success',
-  checked_in: 'brass',
+  checked_in: 'accent',
   checked_out: 'neutral',
   cancelled: 'danger',
   expired: 'danger',
@@ -48,7 +48,7 @@ export function StatusBadge({ status }: { status: BookingStatus }) {
 
 const HOUSEKEEPING_TONES: Record<HousekeepingStatus, Tone> = {
   clean: 'success',
-  inspected: 'brass',
+  inspected: 'accent',
   dirty: 'warn',
   out_of_order: 'danger',
 };

@@ -81,7 +81,7 @@ function RoomForm({ room, roomTypes, onDone }: { room: Room | null; roomTypes: A
         )}
       </Field>
       <label className="flex items-center gap-3 text-sm">
-        <input type="checkbox" className="size-4 accent-forest-800" {...form.register('active')} />
+        <input type="checkbox" className="size-4 accent-deep-800" {...form.register('active')} />
         In use (can be sold and given to guests)
       </label>
       <div className="flex justify-end gap-2">

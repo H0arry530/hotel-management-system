@@ -48,7 +48,7 @@ export function BookingPage() {
 function Loading({ label }: { label: string }) {
   return (
     <div className="flex flex-col items-center gap-4 py-24 text-muted">
-      <Spinner className="size-8 text-brass-500" />
+      <Spinner className="size-8 text-accent-500" />
       <p role="status">{label}</p>
     </div>
   );
@@ -168,7 +168,7 @@ function SimulatedCheckout({ paymentRef, config }: { paymentRef: string; config:
   if (paid) return <VerifyPayment paymentRef={paymentRef} config={config} />;
   return (
     <div className="mx-auto max-w-md rounded-3xl bg-white p-8 text-center shadow-[0_12px_40px_-12px_rgba(18,22,28,0.18)]">
-      <span className="mx-auto grid size-14 place-items-center rounded-full bg-brass-400/15 text-brass-600">
+      <span className="mx-auto grid size-14 place-items-center rounded-full bg-accent-400/15 text-accent-600">
         <CreditCard aria-hidden className="size-7" />
       </span>
       <h1 className="mt-5 text-4xl font-semibold">Test checkout</h1>

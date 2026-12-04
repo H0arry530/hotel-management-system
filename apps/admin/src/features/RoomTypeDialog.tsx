@@ -148,7 +148,7 @@ function RoomTypeForm({ room, onDone }: { room: RoomType | null; onDone: () => v
         )}
       </div>
       <label className="flex items-center gap-3 text-sm font-medium">
-        <input type="checkbox" className="size-5 accent-forest-700" {...form.register('active')} />
+        <input type="checkbox" className="size-5 accent-deep-700" {...form.register('active')} />
         Show this room type on the website
       </label>
       <div className="flex justify-end gap-2 border-t border-ink/5 pt-5">

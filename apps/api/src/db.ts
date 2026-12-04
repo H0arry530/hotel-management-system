@@ -350,12 +350,15 @@ export interface RemittanceRow {
   reviewed_by: number | null;
   reviewed_at: Date | null;
   review_note: string;
+  edited_by: number | null;
+  edited_at: Date | null;
+  original_amount: number | null;
 }
 
 // ---------- schema ----------
 
 /** Bump when the schema changes in a way old databases can't use. */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /** Held while creating tables, seeding or resetting, so app instances sharing a database take turns. */
 export const SETUP_LOCK = 4_204_201;
@@ -512,6 +515,10 @@ CREATE TABLE IF NOT EXISTS remittances (
   review_note   text NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_remittances_date ON remittances(department, business_date);
+-- Corrections after handing in (schema 4): who, when, and the amount first handed in.
+ALTER TABLE remittances ADD COLUMN IF NOT EXISTS edited_by integer REFERENCES staff(id) ON DELETE SET NULL;
+ALTER TABLE remittances ADD COLUMN IF NOT EXISTS edited_at timestamptz;
+ALTER TABLE remittances ADD COLUMN IF NOT EXISTS original_amount bigint;
 `;
 
 /** Every table except meta. */

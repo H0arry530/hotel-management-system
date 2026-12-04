@@ -338,6 +338,11 @@ export const remittanceSchema = z.object({
 export type RemittanceRequest = z.output<typeof remittanceSchema>;
 export type RemittanceRequestInput = z.input<typeof remittanceSchema>;
 
+/** Correcting a remittance: everything except the department. */
+export const remittanceEditSchema = remittanceSchema.omit({ department: true });
+export type RemittanceEdit = z.output<typeof remittanceEditSchema>;
+export type RemittanceEditInput = z.input<typeof remittanceEditSchema>;
+
 export const remittancesQuerySchema = z.object({
   department: z.enum(REMITTING_DEPARTMENTS).optional(),
   status: z.enum(REMITTANCE_STATUSES).optional(),

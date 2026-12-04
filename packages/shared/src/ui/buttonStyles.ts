@@ -1,8 +1,8 @@
 import { cn } from './cn';
 
 const variants = {
-  primary: 'bg-ink text-sand-50 hover:bg-ink-soft',
-  accent: 'bg-brass-400 text-ink hover:bg-brass-300',
+  primary: 'bg-ink text-canvas-50 hover:bg-ink-soft',
+  accent: 'bg-accent-500 text-white hover:bg-accent-600',
   outline: 'border border-ink/20 text-ink hover:border-ink/50 hover:bg-white',
   ghost: 'text-ink hover:bg-ink/5',
   light: 'border border-white/40 text-white hover:bg-white/10',

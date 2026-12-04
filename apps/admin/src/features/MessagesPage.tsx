@@ -40,13 +40,13 @@ function MessageCard({ message: m }: { message: ContactMessage }) {
       aria-label={`Message from ${m.name}${m.isRead ? '' : ' (unread)'}`}
       className={cn(
         'rounded-3xl bg-white p-6 shadow-sm ring-1 transition',
-        m.isRead ? 'ring-ink/5' : 'ring-brass-400/60',
+        m.isRead ? 'ring-ink/5' : 'ring-accent-400/60',
       )}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className={cn('text-base', m.isRead ? 'font-medium' : 'font-bold')}>
-            {m.name} {!m.isRead && <Badge tone="brass">New</Badge>}
+            {m.name} {!m.isRead && <Badge tone="accent">New</Badge>}
           </p>
           <p className="mt-1 text-xs text-muted">
             <a className="inline-flex items-center gap-1 hover:text-ink" href={`mailto:${m.email}`}>

@@ -10,6 +10,7 @@ import {
   REMITTANCE_STATUS_LABELS,
   REMITTANCE_STATUSES,
   REMITTING_DEPARTMENTS,
+  remittanceEditSchema,
   remittanceSchema,
   todayIn,
   type Remittance,
@@ -30,7 +31,14 @@ import {
   type Tone,
 } from '@grandhaven/shared/ui';
 import { PageHeader, Panel } from './PageHeader';
-import { useCan, useRemittances, useReviewRemittance, useStaff, useSubmitRemittance } from './queries';
+import {
+  useCan,
+  useEditRemittance,
+  useRemittances,
+  useReviewRemittance,
+  useStaff,
+  useSubmitRemittance,
+} from './queries';
 
 const STATUS_TONES: Record<RemittanceStatus, Tone> = { pending: 'warn', confirmed: 'success', disputed: 'danger' };
 
@@ -201,7 +209,13 @@ function RemittanceList({
   const currency = useSiteConfig()?.hotel.currency ?? 'NGN';
   const remittances = useRemittances({ department, status });
   const review = useReviewRemittance();
+  const staff = useStaff();
+  const canSubmit = useCan('remittances.submit');
   const [querying, setQuerying] = useState<Remittance | null>(null);
+  const [editing, setEditing] = useState<Remittance | null>(null);
+  // Whoever handed it in (or a manager) can correct it until it is confirmed.
+  const canEdit = (r: Remittance) =>
+    canSubmit && r.status !== 'confirmed' && (staff?.role === 'manager' || r.submittedById === staff?.id);
 
   if (remittances.isPending) return <Skeleton className="h-40" />;
   if (remittances.error) return <Alert tone="error">{remittances.error.message}</Alert>;
@@ -232,30 +246,46 @@ function RemittanceList({
                   {r.submittedBy && ` · handed in by ${r.submittedBy}`} · {formatTimestamp(r.submittedAt)}
                 </p>
                 {r.note && <p className="mt-1 text-xs text-ink-soft">“{r.note}”</p>}
+                {r.editedBy && r.editedAt && (
+                  <p className="mt-1 text-xs text-warn">
+                    Edited by {r.editedBy} · {formatTimestamp(r.editedAt)}
+                    {r.originalAmount !== null && ` · first handed in as ${formatMoney(r.originalAmount, currency)}`}
+                  </p>
+                )}
                 {r.reviewedBy && (
                   <p
                     className={
                       r.status === 'disputed' ? 'mt-1 text-xs font-semibold text-danger' : 'mt-1 text-xs text-muted'
                     }
                   >
-                    {r.status === 'disputed' ? 'Queried' : 'Checked'} by {r.reviewedBy}
+                    {r.status === 'confirmed' ? 'Checked' : 'Queried'} by {r.reviewedBy}
                     {r.reviewNote && `: ${r.reviewNote}`}
+                    {r.status === 'pending' && ' (corrected since)'}
                   </p>
                 )}
               </div>
-              {canReview && r.status !== 'confirmed' && (
+              {(canEdit(r) || (canReview && r.status !== 'confirmed')) && (
                 <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    loading={
-                      review.isPending && review.variables?.id === r.id && review.variables.body.status === 'confirmed'
-                    }
-                    onClick={() => review.mutate({ id: r.id, body: { status: 'confirmed' } })}
-                    aria-label={`Confirm: ${what}`}
-                  >
-                    Confirm
-                  </Button>
-                  {r.status === 'pending' && (
+                  {canEdit(r) && (
+                    <Button size="sm" variant="ghost" onClick={() => setEditing(r)} aria-label={`Edit: ${what}`}>
+                      Edit
+                    </Button>
+                  )}
+                  {canReview && r.status !== 'confirmed' && r.submittedById !== staff?.id && (
+                    <Button
+                      size="sm"
+                      loading={
+                        review.isPending &&
+                        review.variables?.id === r.id &&
+                        review.variables.body.status === 'confirmed'
+                      }
+                      onClick={() => review.mutate({ id: r.id, body: { status: 'confirmed' } })}
+                      aria-label={`Confirm: ${what}`}
+                    >
+                      Confirm
+                    </Button>
+                  )}
+                  {canReview && r.status === 'pending' && r.submittedById !== staff?.id && (
                     <Button
                       size="sm"
                       variant="outline"
@@ -278,6 +308,18 @@ function RemittanceList({
         <span>Total shown</span>
         <span className="tabular-nums">{formatMoney(total, currency)}</span>
       </p>
+      <Dialog
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        title="Edit remittance"
+        description={
+          editing
+            ? `${DEPARTMENT_LABELS[editing.department]} · handed in by ${editing.submittedBy ?? 'unknown'}. It will need checking again.`
+            : undefined
+        }
+      >
+        {editing && <EditForm key={editing.id} remittance={editing} onDone={() => setEditing(null)} />}
+      </Dialog>
       <Dialog
         open={querying !== null}
         onClose={() => setQuerying(null)}
@@ -353,6 +395,86 @@ function QueryForm({
         </Button>
         <Button type="submit" variant="danger" loading={pending}>
           Query remittance
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+type EditInput = z.input<typeof remittanceEditSchema>;
+type EditOutput = z.output<typeof remittanceEditSchema>;
+
+function EditForm({ remittance, onDone }: { remittance: Remittance; onDone: () => void }) {
+  'use no memo';
+  const config = useSiteConfig();
+  const today = todayIn(config?.hotel.timezone ?? 'Africa/Lagos');
+  const save = useEditRemittance();
+  const form = useForm<EditInput, unknown, EditOutput>({
+    resolver: zodResolver(remittanceEditSchema),
+    defaultValues: {
+      businessDate: remittance.businessDate,
+      amount: remittance.amount,
+      method: remittance.method,
+      note: remittance.note,
+    },
+  });
+  const { errors } = form.formState;
+  return (
+    <form
+      noValidate
+      className="flex flex-col gap-5"
+      onSubmit={form.handleSubmit((body) => save.mutate({ id: remittance.id, body }, { onSuccess: onDone }))}
+    >
+      {save.error && <Alert tone="error">{save.error.message}</Alert>}
+      <Field label="For the day" error={errors.businessDate?.message}>
+        {({ id, describedBy, invalid }) => (
+          <Input
+            id={id}
+            type="date"
+            max={today}
+            aria-describedby={describedBy}
+            aria-invalid={invalid}
+            {...form.register('businessDate')}
+          />
+        )}
+      </Field>
+      <div className="grid grid-cols-2 gap-4">
+        <Field label="Amount" error={errors.amount?.message}>
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              type="number"
+              min={1}
+              inputMode="numeric"
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              {...form.register('amount')}
+            />
+          )}
+        </Field>
+        <Field label="Paid in by" error={errors.method?.message}>
+          {({ id, describedBy, invalid }) => (
+            <Select id={id} aria-describedby={describedBy} aria-invalid={invalid} {...form.register('method')}>
+              {REMITTANCE_METHODS.map((m) => (
+                <option key={m} value={m}>
+                  {REMITTANCE_METHOD_LABELS[m]}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      </div>
+      <Field label="Note" hint="Say what changed, e.g. miscounted" error={errors.note?.message}>
+        {({ id, describedBy, invalid }) => (
+          <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} {...form.register('note')} />
+        )}
+      </Field>
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" onClick={onDone}>
+          Close
+        </Button>
+        <Button type="submit" loading={save.isPending}>
+          Save changes
         </Button>
       </div>
     </form>

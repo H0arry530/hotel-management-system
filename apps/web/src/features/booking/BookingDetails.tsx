@@ -20,7 +20,7 @@ const ICON_STYLES: Record<StatusTone, string> = {
   success: 'bg-success/10 text-success',
   pending: 'bg-warn/10 text-warn',
   problem: 'bg-danger/10 text-danger',
-  neutral: 'bg-brass-400/15 text-brass-600',
+  neutral: 'bg-accent-400/15 text-accent-600',
 };
 
 interface BookingDetailsProps {
@@ -62,7 +62,7 @@ export function BookingDetails({ booking: b, config, justBooked, justPaid }: Boo
       aria-labelledby="booking-title"
       className="overflow-hidden rounded-3xl bg-white shadow-[0_12px_40px_-12px_rgba(18,22,28,0.18)]"
     >
-      <header className="flex flex-col items-center gap-4 bg-sand-100 px-6 py-10 text-center">
+      <header className="flex flex-col items-center gap-4 bg-canvas-100 px-6 py-10 text-center">
         <motion.span
           initial={{ scale: 0.4, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}

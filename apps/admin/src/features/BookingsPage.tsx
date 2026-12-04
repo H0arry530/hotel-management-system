@@ -155,7 +155,7 @@ function BookingList({ bookings, currency }: { bookings: AdminBooking[]; currenc
               {b.rooms > 1 && ` × ${b.rooms}`}
               <p className="text-xs text-muted">{plural(b.guests, 'guest')}</p>
               {b.assignedRooms.length > 0 && (
-                <p className="mt-1 text-xs font-semibold text-forest-700">
+                <p className="mt-1 text-xs font-semibold text-deep-700">
                   Room {b.assignedRooms.map((r) => r.number).join(', ')}
                 </p>
               )}
@@ -179,7 +179,7 @@ function GuestCell({ booking: b }: { booking: AdminBooking }) {
   const flagged = b.adminNotes.includes('PAID BUT NOT CONFIRMED');
   return (
     <div className="min-w-0">
-      <p className="font-mono text-xs text-brass-600">{b.reference}</p>
+      <p className="font-mono text-xs text-accent-600">{b.reference}</p>
       <p className="font-semibold">{b.guestName}</p>
       <p className="text-xs text-muted">
         <a className="hover:text-ink" href={`mailto:${b.guestEmail}`}>

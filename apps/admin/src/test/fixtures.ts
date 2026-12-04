@@ -223,11 +223,15 @@ export const remittance = (over: Partial<Remittance> = {}): Remittance => ({
   method: 'cash',
   note: '',
   status: 'pending',
+  submittedById: 7, // the bar's demo staff member (see sessionStaff)
   submittedBy: 'Tayo Lawal',
   submittedAt: '2030-01-10T20:00:00.000Z',
   reviewedBy: null,
   reviewedAt: null,
   reviewNote: '',
+  editedBy: null,
+  editedAt: null,
+  originalAmount: null,
   ...over,
 });
 

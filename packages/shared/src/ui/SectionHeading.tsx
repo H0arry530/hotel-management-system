@@ -5,7 +5,7 @@ export function Eyebrow({ children, className }: { children: ReactNode; classNam
   return (
     <p
       className={cn(
-        'flex items-center gap-3 text-xs font-semibold tracking-[0.25em] text-brass-500 uppercase',
+        'flex items-center gap-3 text-xs font-semibold tracking-[0.25em] text-accent-500 uppercase',
         className,
       )}
     >

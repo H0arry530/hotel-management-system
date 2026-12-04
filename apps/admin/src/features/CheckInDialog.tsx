@@ -77,7 +77,7 @@ function RoomPicker({ booking, onDone }: { booking: AdminBooking; onDone: () => 
                 <label
                   className={cn(
                     'flex h-full cursor-pointer flex-col gap-1.5 rounded-2xl p-3 ring-1 transition',
-                    selected ? 'bg-sand-100 ring-2 ring-forest-700' : 'bg-white ring-ink/10 hover:ring-brass-400',
+                    selected ? 'bg-canvas-100 ring-2 ring-deep-700' : 'bg-white ring-ink/10 hover:ring-accent-400',
                     !selectable && 'cursor-not-allowed opacity-55 hover:ring-ink/10',
                   )}
                 >
@@ -91,7 +91,7 @@ function RoomPicker({ booking, onDone }: { booking: AdminBooking; onDone: () => 
                   />
                   <span className="flex items-center justify-between font-display text-2xl font-semibold">
                     {room.number}
-                    {selected && <Check aria-hidden className="size-4 text-forest-700" />}
+                    {selected && <Check aria-hidden className="size-4 text-deep-700" />}
                   </span>
                   {room.occupant ? (
                     <span className="text-xs">Occupied</span>

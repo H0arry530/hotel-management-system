@@ -36,7 +36,7 @@ export default function FinancePage() {
             onClick={() => setPeriod(p)}
             className={cn(
               'rounded-full px-4 py-2 text-sm font-medium ring-1 transition',
-              period === p ? 'bg-ink text-sand-50 ring-ink' : 'bg-white ring-ink/10 hover:ring-ink/30',
+              period === p ? 'bg-ink text-canvas-50 ring-ink' : 'bg-white ring-ink/10 hover:ring-ink/30',
             )}
           >
             {PERIOD_LABELS[p]}
@@ -91,10 +91,10 @@ function FinanceChart({ buckets, money }: { buckets: FinanceBucket[]; money: (n:
     <>
       <div aria-hidden className="mb-4 flex gap-4 text-xs text-muted">
         <span className="flex items-center gap-1.5">
-          <span className="size-3 rounded-sm bg-sand-300" /> Expected
+          <span className="size-3 rounded-sm bg-canvas-300" /> Expected
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="size-3 rounded-sm bg-forest-700" /> Handed in
+          <span className="size-3 rounded-sm bg-deep-700" /> Handed in
         </span>
       </div>
       <div aria-hidden className="flex h-56 items-end gap-1 relative overflow-x-auto sm:gap-2">
@@ -102,7 +102,7 @@ function FinanceChart({ buckets, money }: { buckets: FinanceBucket[]; money: (n:
           <div key={b.key} className="flex h-full min-w-8 flex-1 flex-col items-center justify-end gap-2">
             <div className="flex h-full w-full items-end justify-center gap-0.5">
               <motion.div
-                className="w-1/2 max-w-5 rounded-t-md bg-sand-300"
+                className="w-1/2 max-w-5 rounded-t-md bg-canvas-300"
                 initial={{ height: 0 }}
                 animate={{ height: pct(b.expected) }}
                 transition={{ delay: i * 0.03, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
@@ -110,7 +110,7 @@ function FinanceChart({ buckets, money }: { buckets: FinanceBucket[]; money: (n:
               <motion.div
                 className={cn(
                   'w-1/2 max-w-5 rounded-t-md',
-                  b.variance >= 0 ? 'bg-forest-700' : b.open ? 'bg-warn' : 'bg-danger',
+                  b.variance >= 0 ? 'bg-deep-700' : b.open ? 'bg-warn' : 'bg-danger',
                 )}
                 initial={{ height: 0 }}
                 animate={{ height: pct(handedIn(b)) }}

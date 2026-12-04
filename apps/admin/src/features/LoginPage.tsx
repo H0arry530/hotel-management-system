@@ -31,12 +31,12 @@ export function LoginPage() {
   }
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-forest-900 px-4 py-12">
+    <main className="grid min-h-dvh place-items-center bg-deep-900 px-4 py-12">
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-        className="w-full max-w-2xl rounded-3xl bg-sand-50 p-8 shadow-2xl sm:p-10"
+        className="w-full max-w-2xl rounded-3xl bg-canvas-50 p-8 shadow-2xl sm:p-10"
       >
         <Eyebrow>{config?.hotel.name ?? 'Hotel'}</Eyebrow>
         <h1 className="mt-4 text-4xl font-semibold">Staff login</h1>
@@ -53,7 +53,7 @@ export function LoginPage() {
                     type="button"
                     onClick={() => signInAs(account)}
                     disabled={login.isPending}
-                    className="w-full rounded-2xl bg-white px-4 py-3 text-left shadow-sm ring-1 ring-ink/10 transition hover:ring-brass-400 disabled:opacity-60"
+                    className="w-full rounded-2xl bg-white px-4 py-3 text-left shadow-sm ring-1 ring-ink/10 transition hover:ring-accent-400 disabled:opacity-60"
                   >
                     <span className="block text-sm font-semibold">
                       {STAFF_ROLE_LABELS[account.role]}

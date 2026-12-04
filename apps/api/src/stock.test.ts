@@ -306,6 +306,60 @@ describe('remittances and finance', () => {
       .expect(409);
   });
 
+  it('lets whoever handed it in correct a remittance until it is confirmed, keeping the first amount', async () => {
+    const h = await createHarness();
+    const bar = await h.staff('bar');
+    const body = { department: 'bar', businessDate: h.today(), amount: 15_000, method: 'cash' };
+    const { body: handed } = await bar.post('/api/admin/remittances').send(body).expect(201);
+    const url = `/api/admin/remittances/${handed.remittance.id}`;
+    const fix = { businessDate: h.today(), amount: 20_000, method: 'pos', note: 'Miscounted' };
+
+    // Not someone else's, and not by reviewers.
+    await (await h.staff('reception')).put(url).send(fix).expect(403);
+    await (await h.staff('auditor')).put(url).send(fix).expect(403);
+    await bar
+      .put(url)
+      .send({ ...fix, businessDate: h.day(1) })
+      .expect(400);
+
+    const { body: edited } = await bar.put(url).send(fix).expect(200);
+    expect(edited.remittance).toMatchObject({
+      amount: 20_000,
+      method: 'pos',
+      note: 'Miscounted',
+      status: 'pending',
+      originalAmount: 15_000,
+      editedBy: 'Test Bar',
+      submittedBy: 'Test Bar',
+    });
+    // A second correction keeps the very first amount on record.
+    const { body: again } = await bar
+      .put(url)
+      .send({ ...fix, amount: 19_000 })
+      .expect(200);
+    expect(again.remittance).toMatchObject({ amount: 19_000, originalAmount: 15_000 });
+
+    // A queried remittance goes back to "awaiting check" once corrected.
+    const auditor = await h.staff('auditor');
+    await auditor.patch(url).send({ status: 'disputed', reviewNote: 'Count again' }).expect(200);
+    const { body: corrected } = await bar
+      .put(url)
+      .send({ ...fix, amount: 20_000 })
+      .expect(200);
+    expect(corrected.remittance).toMatchObject({ status: 'pending', reviewNote: 'Count again' });
+
+    // A manager may correct anyone's; nobody may change a confirmed one.
+    await (
+      await h.admin()
+    )
+      .put(url)
+      .send({ ...fix, note: 'Checked with bar' })
+      .expect(200);
+    await auditor.patch(url).send({ status: 'confirmed' }).expect(200);
+    const locked = await bar.put(url).send(fix).expect(409);
+    expect(locked.body.error).toMatch(/already confirmed/);
+  });
+
   it('keeps departments to their own remittances, and finance to managers and auditors', async () => {
     const h = await createHarness();
     const bar = await h.staff('bar');

@@ -8,6 +8,7 @@ import type {
   IssueRequestInput,
   ItemRequestInput,
   PurchaseRequestInput,
+  RemittanceEditInput,
   RemittanceRequestInput,
   RemittanceReviewInput,
   RemittancesQuery,
@@ -151,5 +152,7 @@ export const useIssue = () => useAdminMutation((body: IssueRequestInput) => api.
 export const useAdjust = () => useAdminMutation((body: AdjustmentRequestInput) => api.adjust(body));
 export const useRecordSale = () => useAdminMutation((body: SaleRequestInput) => api.recordSale(body));
 export const useSubmitRemittance = () => useAdminMutation((body: RemittanceRequestInput) => api.submitRemittance(body));
+export const useEditRemittance = () =>
+  useAdminMutation(({ id, body }: { id: number; body: RemittanceEditInput }) => api.editRemittance(id, body));
 export const useReviewRemittance = () =>
   useAdminMutation(({ id, body }: { id: number; body: RemittanceReviewInput }) => api.reviewRemittance(id, body));

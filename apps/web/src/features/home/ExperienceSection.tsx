@@ -79,7 +79,7 @@ export function ExperienceSection({ hotel }: { hotel: HotelInfo }) {
     <section
       id="experience"
       aria-labelledby="experience-title"
-      className="scroll-mt-20 overflow-hidden bg-forest-800 py-24 text-sand-50 sm:py-32"
+      className="scroll-mt-20 overflow-hidden bg-deep-800 py-24 text-canvas-50 sm:py-32"
     >
       <div className="mx-auto grid max-w-7xl items-center gap-16 px-4 sm:px-6 lg:grid-cols-2 lg:px-8">
         <div ref={gallery} className="relative h-[28rem] sm:h-[34rem]" aria-hidden>
@@ -95,23 +95,23 @@ export function ExperienceSection({ hotel }: { hotel: HotelInfo }) {
             src={IMAGES.wide}
             alt=""
             loading="lazy"
-            className="absolute right-0 bottom-0 h-[55%] w-[58%] rounded-3xl object-cover shadow-2xl ring-8 ring-forest-800"
+            className="absolute right-0 bottom-0 h-[55%] w-[58%] rounded-3xl object-cover shadow-2xl ring-8 ring-deep-800"
           />
         </div>
 
         <div>
           <Reveal>
-            <Eyebrow className="text-brass-300">The experience</Eyebrow>
+            <Eyebrow className="text-accent-300">The experience</Eyebrow>
             <h2 id="experience-title" className="mt-4 text-4xl font-semibold sm:text-5xl">
-              Thoughtful service, <em className="text-brass-300">from booking to check-out</em>
+              Thoughtful service, <em className="text-accent-300">from booking to check-out</em>
             </h2>
           </Reveal>
           <Reveal stagger className="mt-10 grid gap-8 sm:grid-cols-2">
             {features.map(({ icon: Icon, title, text }) => (
               <div key={title}>
-                <Icon aria-hidden className="size-6 text-brass-300" />
+                <Icon aria-hidden className="size-6 text-accent-300" />
                 <h3 className="mt-3 font-sans text-base font-semibold tracking-normal">{title}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-sand-100/70">{text}</p>
+                <p className="mt-1 text-sm leading-relaxed text-canvas-100/70">{text}</p>
               </div>
             ))}
           </Reveal>
@@ -121,7 +121,7 @@ export function ExperienceSection({ hotel }: { hotel: HotelInfo }) {
       <div className="mx-auto mt-24 max-w-7xl px-4 sm:px-6 lg:px-8">
         <Reveal>
           <SectionHeading
-            eyebrow={<span className="text-brass-300">Simple &amp; secure</span>}
+            eyebrow={<span className="text-accent-300">Simple &amp; secure</span>}
             title="Book in three steps"
           />
         </Reveal>
@@ -129,11 +129,11 @@ export function ExperienceSection({ hotel }: { hotel: HotelInfo }) {
           {STEPS.map(({ icon: Icon, title, text }, i) => (
             <li key={title} className="rounded-3xl border border-white/10 bg-white/[0.03] p-8">
               <div className="flex items-center justify-between">
-                <span className="font-display text-5xl text-brass-300/80">0{i + 1}</span>
-                <Icon aria-hidden className="size-6 text-sand-100/60" />
+                <span className="font-display text-5xl text-accent-300/80">0{i + 1}</span>
+                <Icon aria-hidden className="size-6 text-canvas-100/60" />
               </div>
               <h3 className="mt-6 font-sans text-lg font-semibold tracking-normal">{title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-sand-100/70">{text}</p>
+              <p className="mt-2 text-sm leading-relaxed text-canvas-100/70">{text}</p>
             </li>
           ))}
         </Reveal>

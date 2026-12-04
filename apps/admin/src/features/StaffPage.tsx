@@ -73,7 +73,7 @@ export default function StaffPage() {
                       <p className="text-xs text-muted">{s.email}</p>
                     </td>
                     <td className="px-5 py-4">
-                      <Badge tone={s.role === 'manager' ? 'brass' : 'neutral'}>{STAFF_ROLE_LABELS[s.role]}</Badge>
+                      <Badge tone={s.role === 'manager' ? 'accent' : 'neutral'}>{STAFF_ROLE_LABELS[s.role]}</Badge>
                     </td>
                     <td className="px-5 py-4 text-xs">{s.lastLoginAt ? formatTimestamp(s.lastLoginAt) : 'Never'}</td>
                     <td className="px-5 py-4">
@@ -253,7 +253,7 @@ function EditStaffForm({ member, isMe, onDone }: { member: StaffMember; isMe: bo
         )}
       </Field>
       <label className="flex items-center gap-3 text-sm">
-        <input type="checkbox" className="size-4 accent-forest-800" disabled={isMe} {...form.register('active')} />
+        <input type="checkbox" className="size-4 accent-deep-800" disabled={isMe} {...form.register('active')} />
         Account active (switch off to stop them logging in)
       </label>
       <div className="flex justify-end gap-2">

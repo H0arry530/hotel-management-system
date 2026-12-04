@@ -332,8 +332,14 @@ export interface Remittance {
   method: RemittanceMethod;
   note: string;
   status: RemittanceStatus;
+  submittedById: number | null;
   submittedBy: string | null;
   submittedAt: string;
+  /** Set once it has been corrected after handing in. */
+  editedBy: string | null;
+  editedAt: string | null;
+  /** The amount first handed in, if an edit changed it. */
+  originalAmount: number | null;
   reviewedBy: string | null;
   reviewedAt: string | null;
   reviewNote: string;

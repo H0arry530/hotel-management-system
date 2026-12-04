@@ -44,7 +44,7 @@ export function Hero({ hotel }: { hotel: HotelInfo }) {
     <section
       ref={root}
       aria-label="Welcome"
-      className="relative isolate flex min-h-[92svh] items-end overflow-hidden bg-forest-900 text-white"
+      className="relative isolate flex min-h-[92svh] items-end overflow-hidden bg-deep-900 text-white"
     >
       <div className="absolute inset-0 -z-10">
         <img
@@ -58,7 +58,7 @@ export function Hero({ hotel }: { hotel: HotelInfo }) {
       </div>
 
       <div className="mx-auto w-full max-w-7xl px-4 pt-40 pb-32 sm:px-6 lg:px-8">
-        <p data-hero="fade" className="text-xs font-semibold tracking-[0.3em] text-brass-300 uppercase">
+        <p data-hero="fade" className="text-xs font-semibold tracking-[0.3em] text-accent-300 uppercase">
           Welcome to
         </p>
         <h1 className="mt-5 text-6xl leading-[0.95] font-semibold sm:text-8xl lg:text-9xl">
@@ -70,7 +70,7 @@ export function Hero({ hotel }: { hotel: HotelInfo }) {
           </span>
           {rest.length > 0 && (
             <span aria-hidden className="block overflow-hidden pb-2">
-              <span data-hero="line" className="block italic text-brass-300">
+              <span data-hero="line" className="block text-accent-300">
                 {rest.join(' ')}
               </span>
             </span>

@@ -49,7 +49,7 @@ export default function RoomBoardPage() {
               onClick={() => setFilter(key)}
               className={cn(
                 'rounded-full px-4 py-2 text-sm font-medium ring-1 transition',
-                filter === key ? 'bg-ink text-sand-50 ring-ink' : 'bg-white text-ink ring-ink/10 hover:ring-ink/30',
+                filter === key ? 'bg-ink text-canvas-50 ring-ink' : 'bg-white text-ink ring-ink/10 hover:ring-ink/30',
               )}
             >
               {FILTERS[key].label} <span className="opacity-60">{rooms.data ? count : ''}</span>
@@ -103,7 +103,7 @@ export default function RoomBoardPage() {
 
 const STRIPES: Record<HousekeepingStatus, string> = {
   clean: 'bg-success',
-  inspected: 'bg-brass-400',
+  inspected: 'bg-accent-400',
   dirty: 'bg-warn',
   out_of_order: 'bg-danger',
 };
@@ -174,7 +174,7 @@ function HousekeepingForm({ room, onDone }: { room: Room; onDone: () => void }) 
               key={s}
               className={cn(
                 'flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2.5 text-sm ring-1 transition',
-                status === s ? 'bg-forest-800 text-white ring-forest-800' : 'bg-white ring-ink/10 hover:ring-ink/30',
+                status === s ? 'bg-deep-800 text-white ring-deep-800' : 'bg-white ring-ink/10 hover:ring-ink/30',
               )}
             >
               <input
@@ -187,7 +187,7 @@ function HousekeepingForm({ room, onDone }: { room: Room; onDone: () => void }) 
                   // A note usually describes the old status ("guest checked out"); clear it unless edited.
                   if (note === room.housekeepingNote) setNote('');
                 }}
-                className="accent-brass-400"
+                className="accent-deep-800"
               />
               {HOUSEKEEPING_LABELS[s]}
             </label>

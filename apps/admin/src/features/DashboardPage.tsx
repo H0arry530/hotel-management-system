@@ -183,7 +183,10 @@ function StatCardView({ card }: { card: StatCard }) {
   );
   const box = 'block h-full rounded-3xl bg-white p-5 shadow-sm ring-1 ring-ink/5';
   return card.to ? (
-    <Link to={card.to} className={cn(box, 'transition hover:-translate-y-0.5 hover:shadow-md hover:ring-brass-400/50')}>
+    <Link
+      to={card.to}
+      className={cn(box, 'transition hover:-translate-y-0.5 hover:shadow-md hover:ring-accent-400/50')}
+    >
       {body}
     </Link>
   ) : (
@@ -205,7 +208,7 @@ function OccupancyChart({ nights }: { nights: ForecastNight[] }) {
             <div key={n.date} className="flex h-full flex-1 flex-col items-center justify-end gap-2" aria-hidden>
               <span className="text-[10px] font-semibold text-muted sm:text-xs">{pct(n)}%</span>
               <motion.div
-                className={cn('w-full rounded-t-lg', i === 0 ? 'bg-brass-400' : 'bg-forest-700')}
+                className={cn('w-full rounded-t-lg', i === 0 ? 'bg-accent-400' : 'bg-deep-700')}
                 initial={{ height: 0 }}
                 animate={{ height: `${Math.max(pct(n), 2)}%` }}
                 transition={{ delay: 0.2 + i * 0.04, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
@@ -258,7 +261,7 @@ function TodayList({ view, empty, currency }: { view: 'arrivals' | 'departures';
               {b.paymentStatus === 'paid' ? '(paid)' : '(unpaid)'}
             </p>
             {b.assignedRooms.length > 0 && (
-              <p className="text-sm font-semibold text-forest-700">
+              <p className="text-sm font-semibold text-deep-700">
                 Room {b.assignedRooms.map((r) => r.number).join(', ')}
                 {b.checkOut < today && (
                   <span className="ml-2 text-danger">Overdue: due {formatShortDate(b.checkOut)}</span>

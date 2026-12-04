@@ -13,7 +13,7 @@ export function HomePage() {
 
   if (!config) {
     return (
-      <div className="grid min-h-svh place-items-center bg-forest-900 text-brass-300">
+      <div className="grid min-h-svh place-items-center bg-deep-900 text-accent-300">
         <Spinner label="Loading" className="size-8" />
       </div>
     );

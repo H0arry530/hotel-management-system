@@ -14,6 +14,7 @@ import type {
   ItemRequestInput,
   PurchaseRequestInput,
   Remittance,
+  RemittanceEditInput,
   RemittanceRequestInput,
   RemittanceReviewInput,
   RemittancesQuery,
@@ -122,6 +123,8 @@ export const api = {
   remittances: (query: RemittancesQuery) => request<{ remittances: Remittance[] }>('/admin/remittances', { query }),
   submitRemittance: (body: RemittanceRequestInput) =>
     request<{ remittance: Remittance }>('/admin/remittances', { method: 'POST', body }),
+  editRemittance: (id: number, body: RemittanceEditInput) =>
+    request<{ remittance: Remittance }>(`/admin/remittances/${id}`, { method: 'PUT', body }),
   reviewRemittance: (id: number, body: RemittanceReviewInput) =>
     request<{ remittance: Remittance }>(`/admin/remittances/${id}`, { method: 'PATCH', body }),
   finance: (query: FinanceQuery) => request<FinanceReport>('/admin/finance', { query }),

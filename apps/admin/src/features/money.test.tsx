@@ -219,6 +219,54 @@ describe('remittances', () => {
     );
   });
 
+  it('lets the person who handed it in correct it, showing the edit to everyone', async () => {
+    server.use(
+      http.get('/api/admin/remittances', () =>
+        HttpResponse.json({
+          remittances: [
+            remittance(),
+            remittance({ id: 2, amount: 40_000, submittedById: 99, submittedBy: 'Someone Else' }),
+            remittance({ id: 3, amount: 50_000, status: 'confirmed' }),
+          ],
+        }),
+      ),
+      http.put('/api/admin/remittances/1', async ({ request }) => {
+        await recorder.record('PUT', request);
+        return HttpResponse.json({ remittance: remittance() });
+      }),
+    );
+    const { user } = renderAdmin('/remittances', 'bar');
+    const edits = await screen.findAllByRole('button', { name: /^Edit: Bar/ });
+    // Only their own, and not once confirmed.
+    expect(edits).toHaveLength(1);
+    await user.click(edits[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'Edit remittance' });
+    await user.clear(within(dialog).getByLabelText('Amount'));
+    await user.type(within(dialog).getByLabelText('Amount'), '90000');
+    await user.type(within(dialog).getByLabelText('Note'), 'Miscounted');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() =>
+      expect(recorder.sent['PUT /api/admin/remittances/1']).toEqual([
+        expect.objectContaining({ amount: 90_000, note: 'Miscounted', method: 'cash' }),
+      ]),
+    );
+  });
+
+  it('shows who corrected a remittance and what was first handed in', async () => {
+    server.use(
+      http.get('/api/admin/remittances', () =>
+        HttpResponse.json({
+          remittances: [
+            remittance({ editedBy: 'Tayo Lawal', editedAt: '2030-01-10T21:00:00.000Z', originalAmount: 80_000 }),
+          ],
+        }),
+      ),
+    );
+    renderAdmin('/remittances', 'auditor');
+    expect(await screen.findByText(/Edited by Tayo Lawal .* first handed in as ₦80,000/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Edit:/ })).not.toBeInTheDocument();
+  });
+
   it('lets an auditor confirm, or query with a reason', async () => {
     server.use(
       http.patch('/api/admin/remittances/1', async ({ request }) => {

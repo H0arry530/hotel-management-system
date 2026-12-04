@@ -4,6 +4,7 @@ import {
   can,
   departmentsFor,
   financeQuerySchema,
+  remittanceEditSchema,
   remittanceReviewSchema,
   remittanceSchema,
   remittancesQuerySchema,
@@ -45,6 +46,15 @@ export function moneyRouter(ctx: AppContext): Router {
     }
     const remittance = await money.submit(input, res.locals.staff?.id ?? null);
     res.status(201).json({ remittance: toRemittance(remittance) });
+  });
+
+  router.put('/remittances/:id', auth.allow('remittances.submit'), async (req, res) => {
+    const remittance = await money.edit(
+      idParam(req.params.id),
+      parse(remittanceEditSchema, req.body),
+      res.locals.staff!,
+    );
+    res.json({ remittance: toRemittance(remittance) });
   });
 
   router.patch('/remittances/:id', auth.allow('remittances.review'), async (req, res) => {

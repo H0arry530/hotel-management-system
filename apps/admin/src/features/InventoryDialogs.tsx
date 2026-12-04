@@ -180,7 +180,7 @@ function ItemForm({
         </Field>
       </div>
       <label className="flex items-center gap-3 text-sm">
-        <input type="checkbox" className="size-4 accent-forest-800" {...form.register('active')} />
+        <input type="checkbox" className="size-4 accent-deep-800" {...form.register('active')} />
         In use (shown for buying, issuing and sales)
       </label>
       <Actions pending={save.isPending} label={item ? 'Save product' : 'Add product'} onCancel={onDone} />

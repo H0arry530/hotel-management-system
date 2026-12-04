@@ -196,10 +196,14 @@ export function toRemittance(r: RemittanceWithNames): Remittance {
     method: r.method,
     note: r.note,
     status: r.status,
+    submittedById: r.submitted_by,
     submittedBy: r.submitted_by_name,
     submittedAt: toIso(r.submitted_at),
     reviewedBy: r.reviewed_by_name,
     reviewedAt: r.reviewed_at ? toIso(r.reviewed_at) : null,
     reviewNote: r.review_note,
+    editedBy: r.edited_by_name,
+    editedAt: r.edited_at ? toIso(r.edited_at) : null,
+    originalAmount: r.original_amount,
   };
 }

@@ -67,7 +67,7 @@ function ContactCard({ href, external, icon, title, detail, note, highlight }: C
         aria-hidden
         className={cn(
           'grid size-11 shrink-0 place-items-center rounded-full',
-          highlight ? 'bg-whatsapp text-white' : 'bg-sand-100 text-brass-600',
+          highlight ? 'bg-whatsapp text-white' : 'bg-canvas-100 text-accent-600',
         )}
       >
         {icon}
