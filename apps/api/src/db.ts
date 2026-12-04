@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { PGlite, PGliteInterface } from '@electric-sql/pglite';
+import { attachDatabasePool } from '@vercel/functions';
 import pg from 'pg';
 import type {
   BookingSource,
@@ -74,6 +75,34 @@ function makeDb(runner: Runner, startTx: StartTx, close: () => Promise<void>, de
 pg.types.setTypeParser(pg.types.builtins.INT8, Number);
 pg.types.setTypeParser(pg.types.builtins.NUMERIC, Number);
 
+const CONNECTION_ERRORS = new Set([
+  'ECONNRESET',
+  'EPIPE',
+  'ETIMEDOUT',
+  'ECONNREFUSED',
+  '57P01',
+  '57P02',
+  '57P03',
+  '08001',
+  '08003',
+  '08006',
+]);
+
+/**
+ * The connection broke (a socket left over from before the function slept, or a database
+ * waking up), as opposed to the database rejecting the query.
+ */
+export function isConnectionError(err: unknown): boolean {
+  const e = err as { code?: string; message?: string } | null;
+  return (
+    !!e && (CONNECTION_ERRORS.has(e.code ?? '') || /connection terminated|connection.*closed/i.test(e.message ?? ''))
+  );
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Reads can safely be sent again; writes outside a transaction are not (they may have run). */
+const isRead = (sql: string) => /^\s*(select|with)\b/i.test(sql) && !/\b(insert|update|delete|for update)\b/i.test(sql);
+
 export function connectPostgres(connectionString: string, poolSize = 5): Db {
   const local = /localhost|127\.0\.0\.1/.test(connectionString);
   const pool = new pg.Pool({
@@ -82,28 +111,52 @@ export function connectPostgres(connectionString: string, poolSize = 5): Db {
     idleTimeoutMillis: 10_000,
     ssl: local || /sslmode=disable/.test(connectionString) ? undefined : { rejectUnauthorized: false },
   });
-  const wrap = (q: pg.Pool | pg.PoolClient): Runner => ({
+  // An idle connection dropping (e.g. the database restarting) must not crash the process.
+  pool.on('error', (err) => console.error('Database connection dropped:', err.message));
+  // On Vercel: close idle connections before the function is suspended, so a later request
+  // doesn't pick up a dead one. Does nothing elsewhere.
+  attachDatabasePool(pool);
+
+  const wrap = (q: pg.Pool | pg.PoolClient, retryReads: boolean): Runner => ({
     query: async (sql, params) => {
-      const r: pg.QueryResult | pg.QueryResult[] = await q.query(sql, params as unknown[]);
-      // A multi-statement exec returns one result per statement.
-      const last = Array.isArray(r) ? r.at(-1) : r;
-      return { rows: (last?.rows ?? []) as Row[], affected: last?.rowCount ?? 0 };
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const r: pg.QueryResult | pg.QueryResult[] = await q.query(sql, params as unknown[]);
+          // A multi-statement exec returns one result per statement.
+          const last = Array.isArray(r) ? r.at(-1) : r;
+          return { rows: (last?.rows ?? []) as Row[], affected: last?.rowCount ?? 0 };
+        } catch (err) {
+          if (!retryReads || attempt >= 3 || !isConnectionError(err) || !isRead(sql)) throw err;
+          await pause(150 * attempt);
+        }
+      }
     },
   });
   return makeDb(
-    wrap(pool),
+    wrap(pool, true),
     async (fn) => {
-      const client = await pool.connect();
+      // A dead connection fails at BEGIN, before anything ran: then it is safe to start again.
+      let client: pg.PoolClient;
+      for (let attempt = 1; ; attempt++) {
+        client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          break;
+        } catch (err) {
+          client.release(err as Error); // throw the broken connection away
+          if (attempt >= 3 || !isConnectionError(err)) throw err;
+          await pause(150 * attempt);
+        }
+      }
       try {
-        await client.query('BEGIN');
-        const result = await fn(wrap(client));
+        const result = await fn(wrap(client, false));
         await client.query('COMMIT');
+        client.release();
         return result;
       } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
+        client.release(isConnectionError(err) ? (err as Error) : undefined);
         throw err;
-      } finally {
-        client.release();
       }
     },
     () => pool.end(),

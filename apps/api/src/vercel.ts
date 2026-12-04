@@ -4,12 +4,26 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { bootstrap } from './bootstrap.js';
 import { loadConfig } from './config.js';
+import { isConnectionError } from './db.js';
 
 type Ready = Awaited<ReturnType<typeof bootstrap>>;
 let ready: Promise<Ready> | null = null;
 
+/** Builds the app, trying again a couple of times if the database connection breaks (e.g. it was asleep). */
+async function start(): Promise<Ready> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await bootstrap(loadConfig());
+    } catch (err) {
+      if (attempt >= 3 || !isConnectionError(err)) throw err;
+      console.warn(`Database connection broke during startup (attempt ${attempt}); retrying.`);
+      await new Promise((r) => setTimeout(r, 300 * attempt));
+    }
+  }
+}
+
 function getApp(): Promise<Ready> {
-  ready ??= bootstrap(loadConfig()).catch((err: unknown) => {
+  ready ??= start().catch((err: unknown) => {
     ready = null;
     throw err;
   });
